@@ -39,8 +39,10 @@
       }).catch(function (e) { PEND[key] = e && e.missing ? 3 : 2; });
     }
     function retryPhotos() {
-      var any = false;
-      Object.keys(PEND).forEach(function (k) { if (PEND[k] === 2) { delete PEND[k]; any = true; } });
+      var any = false, used = {};
+      /* Фото, которого не было на сервере (3), снова пробуем, если оно есть в записях: могло появиться с другого устройства */
+      Object.keys(recs).forEach(function (id) { (recs[id].ph || []).forEach(function (pid) { used[pid] = 1; }); });
+      Object.keys(PEND).forEach(function (k) { if (PEND[k] === 2 || (PEND[k] === 3 && used[k.slice(0, -1)])   /* ключ = id фото + суффикс f/t */) { delete PEND[k]; any = true; } });
       if (any) later();
     }
     function prefetchThumbs() {

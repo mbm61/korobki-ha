@@ -438,5 +438,7 @@ async def main9():
     assert rgx.match('/my-box_1') and rgx.match('my-box_1') and not rgx.match('/'+'a'*65) and not rgx.match('/a b')
     # ---- аудит 1.5: поздно открытая IndexedDB не подменяет состояние (закрывается, DB не присваивается) ----
     assert "if (booted) { try { r.result.close(); } catch (e) {} cb(false); return; }" in js, 'IDB: позднее открытие'
+    # ---- аудит 1.6: фото, которого не было (404), пробуем снова, если оно есть в записях ----
+    assert "(PEND[k] === 3 && used[k.slice(0, -1)])" in js, 'фото: сброс маркера 404'
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
 asyncio.run(main()); asyncio.run(main2()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9())
