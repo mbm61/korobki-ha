@@ -1,0 +1,11 @@
+find:
+  name: Найти вещь
+  description: Показывает, в какой коробке и в каком месте лежит вещь.
+  fields:
+    query:
+      name: Название вещи
+      description: Что ищем, например «молоток».
+      required: true
+      example: молоток
+      selector:
+        text:

@@ -440,5 +440,10 @@ async def main9():
     assert "if (booted) { try { r.result.close(); } catch (e) {} cb(false); return; }" in js, 'IDB: позднее открытие'
     # ---- аудит 1.6: фото, которого не было (404), пробуем снова, если оно есть в записях ----
     assert "(PEND[k] === 3 && used[k.slice(0, -1)])" in js, 'фото: сброс маркера 404'
+    # ---- аудит 1.8: лицензия MIT и описание действия find ----
+    lic=open(os.path.join(ROOT,'LICENSE'),encoding='utf-8').read()
+    assert lic.startswith('MIT License') and 'mbm61' in lic
+    sy=open(os.path.join(ROOT,'custom_components/korobki/services.yaml'),encoding='utf-8').read()
+    assert sy.startswith('find:') and 'required: true' in sy and 'query:' in sy and 'text:' in sy
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
 asyncio.run(main()); asyncio.run(main2()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9())
