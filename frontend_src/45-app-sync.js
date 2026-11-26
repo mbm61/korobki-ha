@@ -31,6 +31,12 @@
         return persistWait().then(function () {   // номера правок уже на диске, потом запрос
           return call('POST', '/api/korobki/sync', { since: since, records: list, device: device, label: deviceLabel() });
         }).then(function (r) { return r.json(); }).then(function (j) {
+          /* Сервер откатился (восстановили из копии): его ревизия меньше нашего курсора. Курсор и номера записей старые,
+             поэтому пересинхронизируем всё: since = 0, номера ревизий сбрасываем, ответ на старый курсор не применяем */
+          if (typeof j.head === 'number' && isFinite(j.head) && j.head < prevSince) {
+            since = 0; Object.keys(recs).forEach(function (id) { if (recs[id]) delete recs[id].br; }); doPersist();
+            return step();
+          }
           var uPrev = useq, stale = Array.isArray(j.stale) ? j.stale : [];
           if (typeof j.ushi === 'number' && isFinite(j.ushi) && j.ushi > useq) useq = Math.floor(j.ushi);   // счётчик не отстаёт от сервера
           var changed = applyRemote(j.records || [], sent, stale);

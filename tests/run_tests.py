@@ -62,6 +62,7 @@ BROWSER = {
     "t19": [r"UI qty right after response: 3", r"server q after next sync: 3 .*UI: 3", r"converged: true"],
     "t21": [r"useq на диске до каждого запроса: true", r"правка отправлена повторно: true", r"ревизией сервера: true",
             r"правка не потеряна: сервер q = 2 \| UI = 2", r"лишних отправок нет: true"],
+    "t24": [r"rollback resync: true"],
     "t23": [r"qty sanitized: true", r"unknown type ignored: true", r"x executed: undefined"],
     "t22": [r"sw active: active", r"cache versioned: true", r"network fresh panel:\s+true", r"offline shell loads: true"],
     "t20": [r"запись на сервере БЕЗ ссылки на фото: true", r"в журнале нет DELETE: true",
