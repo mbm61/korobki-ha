@@ -19,6 +19,10 @@ def run(title: str, cmd: list[str], must: list[str] | None = None, mustnot: list
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         out = (p.stdout or "") + (p.stderr or "")
         code = p.returncode
+    except FileNotFoundError:
+        # инструмента нет в системе (например, node): шаг пропускаем, остальные проверки идут
+        print(f"SKIP {title} (не найдено: {cmd[0]})")
+        return
     except subprocess.TimeoutExpired:
         out, code = "таймаут", 1
     problems = [] if code == 0 else [f"код выхода {code}"]
