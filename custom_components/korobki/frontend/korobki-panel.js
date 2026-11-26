@@ -637,7 +637,12 @@
       try {
         var r = indexedDB.open(DBNAME, 1);
         r.onupgradeneeded = function () { r.result.createObjectStore('kv'); r.result.createObjectStore('photos'); };
-        r.onsuccess = function () { DB = r.result; cb(true); };
+        r.onsuccess = function () {
+          /* База открылась позже таймаута запуска: панель уже работает без неё (memOnly). Не подменяем состояние пустым:
+             соединение закрываем и новую базу не используем */
+          if (booted) { try { r.result.close(); } catch (e) {} cb(false); return; }
+          DB = r.result; cb(true);
+        };
         r.onerror = function () { cb(false); };
         r.onblocked = function () { cb(false); };
       } catch (e) { cb(false); }

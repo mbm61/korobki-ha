@@ -436,5 +436,7 @@ async def main9():
     assert rx, 'маршрут: регулярное выражение не найдено в панели'
     rgx=re.compile(r'^/?([A-Za-z0-9_-]{1,64})/?$')
     assert rgx.match('/my-box_1') and rgx.match('my-box_1') and not rgx.match('/'+'a'*65) and not rgx.match('/a b')
+    # ---- аудит 1.5: поздно открытая IndexedDB не подменяет состояние (закрывается, DB не присваивается) ----
+    assert "if (booted) { try { r.result.close(); } catch (e) {} cb(false); return; }" in js, 'IDB: позднее открытие'
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
 asyncio.run(main()); asyncio.run(main2()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9())
