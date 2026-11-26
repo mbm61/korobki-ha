@@ -43,7 +43,7 @@
       return h;
     }
     function hitCard(x) {
-      var c = x.c, title = esc(c.n) + (c.t === 'item' ? ' × ' + c.q : '');
+      var c = x.c, title = esc(c.n) + (c.t === 'item' ? ' × ' + esc(c.q) : '');
       return '<div class="card" style="--a:' + esc(x.a) + '" data-hit="' + esc(x.path.join(',')) + '"' + (c.t === 'item' ? ' data-hitid="' + esc(c.id) + '"' : '') + ' tabindex="0" role="button">' +
         tileHtml(c) +
         '<div class="t"><div class="name">' + title + '</div><div class="sub">' + esc([root.n].concat(x.where).join(' › ')) + '</div>' + (c.t === 'item' ? metaHtml(c) : '') + '</div>' +

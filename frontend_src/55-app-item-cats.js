@@ -39,7 +39,7 @@
         h += head('Вещь') +
           '<input class="field big" id="sName" data-rename="' + esc(n.id) + '" value="' + esc(n.n) + '" aria-label="Название">' +
           '<div class="hint">' + esc(namesTo(n.id).join(' › ')) + '</div>' +
-          '<div class="line"><span>Количество</span><div class="step"><button data-step="' + esc(n.id) + '" data-d="-1" aria-label="Меньше">−</button><span class="qty">' + n.q + '</span><button data-step="' + esc(n.id) + '" data-d="1" aria-label="Больше">+</button></div></div>' +
+          '<div class="line"><span>Количество</span><div class="step"><button data-step="' + esc(n.id) + '" data-d="-1" aria-label="Меньше">−</button><span class="qty">' + esc(n.q) + '</span><button data-step="' + esc(n.id) + '" data-d="1" aria-label="Больше">+</button></div></div>' +
           catsBlock(n) +
           '<label class="sec" for="sNote">Пометка</label><textarea class="field ta" id="sNote" data-note="' + esc(n.id) + '" rows="2" placeholder="Срок годности, размер, где купили">' + esc(n.note || '') + '</textarea>' +
           '<div class="sec">Фото</div><div class="grid">' + thumbsHtml(n, true) + '</div>' +

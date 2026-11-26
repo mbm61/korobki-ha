@@ -624,7 +624,7 @@
       return h;
     }
     function hitCard(x) {
-      var c = x.c, title = esc(c.n) + (c.t === 'item' ? ' × ' + c.q : '');
+      var c = x.c, title = esc(c.n) + (c.t === 'item' ? ' × ' + esc(c.q) : '');
       return '<div class="card" style="--a:' + esc(x.a) + '" data-hit="' + esc(x.path.join(',')) + '"' + (c.t === 'item' ? ' data-hitid="' + esc(c.id) + '"' : '') + ' tabindex="0" role="button">' +
         tileHtml(c) +
         '<div class="t"><div class="name">' + title + '</div><div class="sub">' + esc([root.n].concat(x.where).join(' › ')) + '</div>' + (c.t === 'item' ? metaHtml(c) : '') + '</div>' +
@@ -748,7 +748,13 @@
       (stale || []).forEach(function (id) { st[id] = 1; });
       list.forEach(function (r) {
         if (!r || !okId(r.id)) return;          // чужая запись с недопустимым id не принимается
-        var nr = norm(r); r.p = nr.p; r.c = nr.c; r.tg = nr.tg; r.ph = nr.ph;   // и сервер не считаем безусловно доверенным
+        /* Неизвестный тип записи игнорируем; остальные поля приводим к допустимым типам (сервер не считаем безусловно доверенным) */
+        if (['home', 'place', 'box', 'item', 'cat', 'settings'].indexOf(r.t) < 0) return;
+        var nr = norm(r); r.p = nr.p; r.c = nr.c; r.tg = nr.tg; r.ph = nr.ph;
+        r.n = nr.n; r.note = typeof nr.note === 'string' ? nr.note : '';
+        r.o = typeof nr.o === 'number' && isFinite(nr.o) ? nr.o : 0;
+        r.q = r.t === 'item' ? (typeof nr.q === 'number' && isFinite(nr.q) && nr.q >= 0 ? nr.q : 1) : null;
+        r.d = !!r.d; r.u = isFinite(Number(r.u)) ? Number(r.u) : 0;
         var l = recs[r.id], rv = r.r;
         delete r.r; r.br = rv;
         function take() {
@@ -1611,7 +1617,7 @@
           return '<div class="row"><div class="rmain" data-sheet="' + esc(it.id) + '" tabindex="0" role="button" aria-label="Открыть: ' + esc(it.n) + '">' +
             (p ? '<div class="rthumb" style="background-image:url(' + esc(p) + ')"></div>' : '<div class="rthumb ini">' + esc(initial(it.n)) + '</div>') +
             '<div class="rtext"><div class="rname">' + esc(it.n) + '</div>' + metaHtml(it) + '</div></div>' +
-            '<div class="step"><button data-step="' + esc(it.id) + '" data-d="-1" aria-label="Меньше">−</button><span class="qty">' + it.q + '</span><button data-step="' + esc(it.id) + '" data-d="1" aria-label="Больше">+</button></div>' +
+            '<div class="step"><button data-step="' + esc(it.id) + '" data-d="-1" aria-label="Меньше">−</button><span class="qty">' + esc(it.q) + '</span><button data-step="' + esc(it.id) + '" data-d="1" aria-label="Больше">+</button></div>' +
             (S.edit ? delHtml(it.id) : '') + '</div>';
         }).join('') + '</div>';
       }
@@ -1728,7 +1734,7 @@
         h += head('Вещь') +
           '<input class="field big" id="sName" data-rename="' + esc(n.id) + '" value="' + esc(n.n) + '" aria-label="Название">' +
           '<div class="hint">' + esc(namesTo(n.id).join(' › ')) + '</div>' +
-          '<div class="line"><span>Количество</span><div class="step"><button data-step="' + esc(n.id) + '" data-d="-1" aria-label="Меньше">−</button><span class="qty">' + n.q + '</span><button data-step="' + esc(n.id) + '" data-d="1" aria-label="Больше">+</button></div></div>' +
+          '<div class="line"><span>Количество</span><div class="step"><button data-step="' + esc(n.id) + '" data-d="-1" aria-label="Меньше">−</button><span class="qty">' + esc(n.q) + '</span><button data-step="' + esc(n.id) + '" data-d="1" aria-label="Больше">+</button></div></div>' +
           catsBlock(n) +
           '<label class="sec" for="sNote">Пометка</label><textarea class="field ta" id="sNote" data-note="' + esc(n.id) + '" rows="2" placeholder="Срок годности, размер, где купили">' + esc(n.note || '') + '</textarea>' +
           '<div class="sec">Фото</div><div class="grid">' + thumbsHtml(n, true) + '</div>' +

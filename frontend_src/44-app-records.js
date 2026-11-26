@@ -76,7 +76,13 @@
       (stale || []).forEach(function (id) { st[id] = 1; });
       list.forEach(function (r) {
         if (!r || !okId(r.id)) return;          // чужая запись с недопустимым id не принимается
-        var nr = norm(r); r.p = nr.p; r.c = nr.c; r.tg = nr.tg; r.ph = nr.ph;   // и сервер не считаем безусловно доверенным
+        /* Неизвестный тип записи игнорируем; остальные поля приводим к допустимым типам (сервер не считаем безусловно доверенным) */
+        if (['home', 'place', 'box', 'item', 'cat', 'settings'].indexOf(r.t) < 0) return;
+        var nr = norm(r); r.p = nr.p; r.c = nr.c; r.tg = nr.tg; r.ph = nr.ph;
+        r.n = nr.n; r.note = typeof nr.note === 'string' ? nr.note : '';
+        r.o = typeof nr.o === 'number' && isFinite(nr.o) ? nr.o : 0;
+        r.q = r.t === 'item' ? (typeof nr.q === 'number' && isFinite(nr.q) && nr.q >= 0 ? nr.q : 1) : null;
+        r.d = !!r.d; r.u = isFinite(Number(r.u)) ? Number(r.u) : 0;
         var l = recs[r.id], rv = r.r;
         delete r.r; r.br = rv;
         function take() {

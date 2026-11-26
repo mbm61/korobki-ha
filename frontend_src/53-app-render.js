@@ -92,7 +92,7 @@
           return '<div class="row"><div class="rmain" data-sheet="' + esc(it.id) + '" tabindex="0" role="button" aria-label="Открыть: ' + esc(it.n) + '">' +
             (p ? '<div class="rthumb" style="background-image:url(' + esc(p) + ')"></div>' : '<div class="rthumb ini">' + esc(initial(it.n)) + '</div>') +
             '<div class="rtext"><div class="rname">' + esc(it.n) + '</div>' + metaHtml(it) + '</div></div>' +
-            '<div class="step"><button data-step="' + esc(it.id) + '" data-d="-1" aria-label="Меньше">−</button><span class="qty">' + it.q + '</span><button data-step="' + esc(it.id) + '" data-d="1" aria-label="Больше">+</button></div>' +
+            '<div class="step"><button data-step="' + esc(it.id) + '" data-d="-1" aria-label="Меньше">−</button><span class="qty">' + esc(it.q) + '</span><button data-step="' + esc(it.id) + '" data-d="1" aria-label="Больше">+</button></div>' +
             (S.edit ? delHtml(it.id) : '') + '</div>';
         }).join('') + '</div>';
       }
