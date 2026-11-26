@@ -1,4 +1,4 @@
-import sys, types, asyncio, tempfile, pathlib, json, importlib.util, shutil
+import sys, types, asyncio, tempfile, pathlib, json, importlib.util, shutil, re
 import os
 ROOT = str(pathlib.Path(__file__).resolve().parents[1]); os.chdir(ROOT)
 sys.dont_write_bytecode = True
@@ -430,5 +430,11 @@ async def main9():
     # ---- аудит 1.1: service worker удаляет только свои кэши ----
     sw=open(os.path.join(ROOT,'custom_components/korobki/app/sw.js'),encoding='utf-8').read()
     assert "x.indexOf('korobki-app-') === 0 && x !== CACHE" in sw, 'sw.js: фильтр кэшей'
+    # ---- аудит 1.3: маршрут принимает id с дефисом и подчёркиванием (как ID_RE на сервере) ----
+    js=open(os.path.join(ROOT,'custom_components/korobki/frontend/korobki-panel.js'),encoding='utf-8').read()
+    rx=re.search(r"var m = /\^\\/\?\(\[A-Za-z0-9_-\]\{1,64\}\)\\/\?\$/\.exec\(path\)", js)
+    assert rx, 'маршрут: регулярное выражение не найдено в панели'
+    rgx=re.compile(r'^/?([A-Za-z0-9_-]{1,64})/?$')
+    assert rgx.match('/my-box_1') and rgx.match('my-box_1') and not rgx.match('/'+'a'*65) and not rgx.match('/a b')
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
 asyncio.run(main()); asyncio.run(main2()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9())
