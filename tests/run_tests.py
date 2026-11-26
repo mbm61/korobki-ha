@@ -42,7 +42,7 @@ run("node --check service worker", ["node", "--check", "custom_components/korobk
 for f in sorted(glob.glob("frontend_src/*.js")):
     pass  # фрагменты не самостоятельные: синтаксис проверяется в собранном файле
 run("бэкенд", [sys.executable, "-I", "tests/test_backend.py"],
-    must=[f"{k}_OK" for k in ("PY", "PY2", "PY3", "PY4", "PY5", "PY6", "PY7", "PY8")])
+    must=[f"{k}_OK" for k in ("PY", "PY2", "PY3", "PY4", "PY5", "PY6", "PY7", "PY8", "PY9")])
 
 # что должен напечатать каждый браузерный тест (иначе он не считается пройденным)
 BROWSER = {

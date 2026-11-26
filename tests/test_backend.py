@@ -426,4 +426,9 @@ async def main8():
     d['recs']['b1']['ph']=['aaaaaaaaaaaaaaaa']; (pd/'aaaaaaaaaaaaaaaa.jpg').write_bytes(b'\xff\xd8\xffFULL'); await B.run_backup(h,'manual')
     (pd/'aaaaaaaaaaaaaaaa.jpg').unlink(); await B.async_setup_backup(h); assert (pd/'aaaaaaaaaaaaaaaa.jpg').exists()
     print('PY8_OK backup validation + photos')
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8())
+async def main9():
+    # ---- аудит 1.1: service worker удаляет только свои кэши ----
+    sw=open(os.path.join(ROOT,'custom_components/korobki/app/sw.js'),encoding='utf-8').read()
+    assert "x.indexOf('korobki-app-') === 0 && x !== CACHE" in sw, 'sw.js: фильтр кэшей'
+    print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9())
