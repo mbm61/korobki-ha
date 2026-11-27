@@ -470,6 +470,9 @@ async def main9():
     js2=open(os.path.join(ROOT,'custom_components/korobki/frontend/korobki-panel.js'),encoding='utf-8').read()
     assert 'Math.random().toString(36).slice(2, 9)' not in js2, 'uid: осталась старая генерация'
     assert 'window.crypto.getRandomValues(a)' in js2 and 'var uid = function ()' in js2, 'uid: криптогенератор'
+    # ---- аудит 2.7: слушатель korobki-update снимается в destroy() ----
+    js3=open(os.path.join(ROOT,'custom_components/korobki/frontend/korobki-panel.js'),encoding='utf-8').read()
+    assert "window.addEventListener('korobki-update', onPanelUpdate)" in js3 and "window.removeEventListener('korobki-update', onPanelUpdate)" in js3, 'слушатель korobki-update'
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
 async def main10():
     # аудит 2.1: квота записей — сверх лимита новые отклоняются, существующие правятся

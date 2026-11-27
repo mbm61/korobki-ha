@@ -2258,7 +2258,9 @@
     window.addEventListener('offline', onOffline);
     window.addEventListener('pagehide', doPersist);
     /* страница-оболочка (приложение) сообщила, что установился новый воркер, то есть вышла новая версия */
-    window.addEventListener('korobki-update', function () { S.stale = true; renderSync(); });
+    /* Ссылку храним, чтобы снять слушатель в destroy(): иначе после пересоздания панели он остаётся на window */
+    var onPanelUpdate = function () { S.stale = true; renderSync(); };
+    window.addEventListener('korobki-update', onPanelUpdate);
     /* --- запуск: сначала данные с устройства, потом синхронизация --- */
     function afterDb() {
       if (booted) return;
@@ -2446,6 +2448,7 @@
       destroy: function () {
         destroyed = true; clearTimeout(syncT); clearTimeout(bootT); clearInterval(pollT);
         document.removeEventListener('visibilitychange', onVisible);
+        window.removeEventListener('korobki-update', onPanelUpdate);
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
         window.removeEventListener('pagehide', doPersist);

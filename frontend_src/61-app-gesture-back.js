@@ -121,6 +121,7 @@
       destroy: function () {
         destroyed = true; clearTimeout(syncT); clearTimeout(bootT); clearInterval(pollT);
         document.removeEventListener('visibilitychange', onVisible);
+        window.removeEventListener('korobki-update', onPanelUpdate);
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
         window.removeEventListener('pagehide', doPersist);
