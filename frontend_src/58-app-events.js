@@ -48,8 +48,20 @@
         setTimeout(function () { if (lb.isConnected) { lb.removeAttribute('data-ask'); lb.textContent = 'Выйти'; lb.style.color = ''; } }, 4000);
         return;
       }
+      if (q('[data-logoutwipe]') && env.logoutWipe) {
+        /* Выход со стиранием локальных данных: тоже двойное нажатие, подпись меняется заранее */
+        var wb = q('[data-logoutwipe]');
+        if (wb.getAttribute('data-ask') === '1') { env.logoutWipe(); return; }
+        wb.setAttribute('data-ask', '1'); wb.textContent = 'Точно стереть данные?'; wb.style.color = 'var(--danger)';
+        setTimeout(function () { if (wb.isConnected) { wb.removeAttribute('data-ask'); wb.textContent = 'Выйти и стереть данные'; wb.style.color = ''; } }, 4000);
+        return;
+      }
       if ((q('[data-srvsave]') || q('[data-srvreset]')) && env.server) {
         var nu = q('[data-srvreset]') ? '' : ($('srvUrl') || {}).value;
+        /* Смена адреса отправляет токен и данные на другой адрес: спрашиваем, если адрес меняется */
+        var curUrl = env.server.get ? env.server.get() : '';
+        if ((nu || '').trim().replace(/\/+$/, '') !== (curUrl || '').trim().replace(/\/+$/, '') &&
+            !window.confirm('Токен и все данные будут отправлены на этот адрес. Продолжить?')) return;
         S.svc.srvErr = 'Проверяю…'; render();
         env.server.set(nu).then(function () {
           since = 0; Object.keys(recs).forEach(function (id) { dirty[id] = true; });

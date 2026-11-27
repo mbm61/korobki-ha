@@ -1795,7 +1795,7 @@
       if (!atHome) { f.innerHTML = ''; return; }
       var t = lastSync ? 'Синхронизировано в ' + new Date(lastSync).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
       f.innerHTML = '<span>Данные хранятся в Home Assistant · v' + (VERSION.indexOf('__') === 0 ? '?' : VERSION) + (memOnly ? ' · без сохранения на устройстве' : '') + '</span><span>' + esc(t) + '</span>' +
-        '<span class="fb"><button data-trash>Корзина' + (trashList().length ? ' (' + trashList().length + ')' : '') + '</button><button data-svc>Сервис</button><button data-sync>Синхронизировать</button>' + (env.logout ? '<button data-logout>Выйти</button>' : '') + '</span>';
+        '<span class="fb"><button data-trash>Корзина' + (trashList().length ? ' (' + trashList().length + ')' : '') + '</button><button data-svc>Сервис</button><button data-sync>Синхронизировать</button>' + (env.logout ? '<button data-logout>Выйти</button>' : '') + (env.logoutWipe ? '<button data-logoutwipe>Выйти и стереть данные</button>' : '') + '</span>';
     }
     /* Значок состояния связи: стоит на месте, меняются только цвет и рисунок */
     var netInfo = { msg: '', act: 'sync' };
@@ -1989,8 +1989,20 @@
         setTimeout(function () { if (lb.isConnected) { lb.removeAttribute('data-ask'); lb.textContent = 'Выйти'; lb.style.color = ''; } }, 4000);
         return;
       }
+      if (q('[data-logoutwipe]') && env.logoutWipe) {
+        /* Выход со стиранием локальных данных: тоже двойное нажатие, подпись меняется заранее */
+        var wb = q('[data-logoutwipe]');
+        if (wb.getAttribute('data-ask') === '1') { env.logoutWipe(); return; }
+        wb.setAttribute('data-ask', '1'); wb.textContent = 'Точно стереть данные?'; wb.style.color = 'var(--danger)';
+        setTimeout(function () { if (wb.isConnected) { wb.removeAttribute('data-ask'); wb.textContent = 'Выйти и стереть данные'; wb.style.color = ''; } }, 4000);
+        return;
+      }
       if ((q('[data-srvsave]') || q('[data-srvreset]')) && env.server) {
         var nu = q('[data-srvreset]') ? '' : ($('srvUrl') || {}).value;
+        /* Смена адреса отправляет токен и данные на другой адрес: спрашиваем, если адрес меняется */
+        var curUrl = env.server.get ? env.server.get() : '';
+        if ((nu || '').trim().replace(/\/+$/, '') !== (curUrl || '').trim().replace(/\/+$/, '') &&
+            !window.confirm('Токен и все данные будут отправлены на этот адрес. Продолжить?')) return;
         S.svc.srvErr = 'Проверяю…'; render();
         env.server.set(nu).then(function () {
           since = 0; Object.keys(recs).forEach(function (id) { dirty[id] = true; });

@@ -445,6 +445,11 @@ async def main9():
     assert lic.startswith('MIT License') and 'mbm61' in lic
     sy=open(os.path.join(ROOT,'custom_components/korobki/services.yaml'),encoding='utf-8').read()
     assert sy.startswith('find:') and 'required: true' in sy and 'query:' in sy and 'text:' in sy
+    # ---- аудит 2.2: подтверждение смены сервера и выход со стиранием данных ----
+    ih=open(os.path.join(ROOT,'custom_components/korobki/app/index.html'),encoding='utf-8').read()
+    assert 'logoutWipe' in ih and "deleteDatabase('korobki-local-pwa')" in ih, 'выход со стиранием'
+    assert "window.confirm('Токен и все данные будут отправлены на этот адрес. Продолжить?')" in js, 'подтверждение смены сервера'
+    assert 'data-logoutwipe' in js and 'env.logoutWipe' in js, 'кнопка выхода со стиранием'
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
 async def main10():
     # аудит 2.1: квота записей — сверх лимита новые отклоняются, существующие правятся

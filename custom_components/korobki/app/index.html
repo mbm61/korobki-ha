@@ -94,7 +94,16 @@
           if (v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', v);
         },
         reauth: function () { el.remove(); login.hidden = false; },
-        logout: function () { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); }
+        logout: function () { try { localStorage.removeItem(KEY); } catch (e) {} location.reload(); },
+        /* Выход со стиранием: токен, адрес и локальная копия данных (IndexedDB) уходят с устройства. Данные на сервере не трогаем */
+        logoutWipe: function () {
+          try { localStorage.removeItem(KEY); localStorage.removeItem(SKEY); } catch (e) {}
+          var done = function () { location.reload(); };
+          try {
+            var rq = indexedDB.deleteDatabase('korobki-local-pwa');
+            rq.onsuccess = done; rq.onerror = done; rq.onblocked = done;
+          } catch (e) { done(); }
+        }
       };
     };
     document.head.appendChild(s);
