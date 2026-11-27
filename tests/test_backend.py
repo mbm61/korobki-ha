@@ -599,4 +599,28 @@ async def main14():
     assert last['rej'] == 1 and last['rejl'] and last['rejl'][0]['why'] == 'не объект', last
     print('PY14_OK причины отклонённых записей')
 
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13()); asyncio.run(main14());
+async def main15():
+    # задача 4: копия фото сравнивается по хэшу; имена копий не перезаписывают друг друга
+    from korobki import backup as B
+    import tempfile as TF
+    base_dir = pathlib.Path(TF.mkdtemp())
+    src = base_dir / 'src'; mir = base_dir / 'mir'; src.mkdir(); mir.mkdir()
+    (src / 'aaaaaaaaaaaaaaaa.jpg').write_bytes(b'AAAA')
+    (mir / 'aaaaaaaaaaaaaaaa.jpg').write_bytes(b'BBBB')   # тот же размер, другое содержимое
+    assert B._same_file(src / 'aaaaaaaaaaaaaaaa.jpg', mir / 'aaaaaaaaaaaaaaaa.jpg') is False
+    res = B._sync_photos(src, mir, frozenset({'aaaaaaaaaaaaaaaa'}))
+    assert (mir / 'aaaaaaaaaaaaaaaa.jpg').read_bytes() == b'AAAA' and res['copied'] == 1, res
+    res2 = B._sync_photos(src, mir, frozenset({'aaaaaaaaaaaaaaaa'}))
+    assert res2['copied'] == 0, 'одинаковое фото не копируется заново'
+    folder = base_dir / 'bk'; folder.mkdir()
+    b = 'korobki-auto-2026-11-28_010203.json'
+    assert B._unique_name(folder, b) == b
+    (folder / b).write_text('x')
+    assert B._unique_name(folder, b) == 'korobki-auto-2026-11-28_010203-2.json'
+    (folder / 'korobki-auto-2026-11-28_010203-2.json').write_text('x')
+    assert B._unique_name(folder, b) == 'korobki-auto-2026-11-28_010203-3.json'
+    bsrc = pathlib.Path(os.path.join(ROOT, 'custom_components/korobki/backup.py')).read_text(encoding='utf-8')
+    assert '_unique_name, folder, base' in bsrc and '_backup_lock' in bsrc, 'run_backup: имя и блокировка'
+    print('PY15_OK копии: хэш фото, суффиксы имён')
+
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13()); asyncio.run(main14()); asyncio.run(main15());

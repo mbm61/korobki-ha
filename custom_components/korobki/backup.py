@@ -8,6 +8,8 @@
 """
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import logging
 import time
@@ -50,8 +52,33 @@ def _photo_files(src: Path, pid: str) -> list[Path]:
     return [f for f in src.glob(pid + "*.jpg") if f.stem.split("_")[0] == pid]
 
 
+def _digest(p: Path) -> str:
+    """SHA-256 файла, читается частями (фото до 6 МБ)."""
+    h = hashlib.sha256()
+    with p.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Одинаковое содержимое. Сначала размер (дешёвая проверка), потом хэш: копия того же размера может быть испорчена."""
+    if a.stat().st_size != b.stat().st_size:
+        return False
+    return _digest(a) == _digest(b)
+
+
+def _unique_name(folder: Path, base: str) -> str:
+    """Имя файла копии, которого ещё нет в папке. Ручная и плановая копии в одну секунду получают суффикс -2, -3…"""
+    name, n = base, 1
+    while (folder / name).exists():
+        n += 1
+        name = base[: -len(".json")] + f"-{n}.json"
+    return name
+
+
 def _sync_photos(photo_dir: Path, mirror: Path, used: frozenset) -> dict:
-    """Копирует в зеркало фото, на которые есть ссылки. Файлы неизменяемы, существующие того же размера пропускаются."""
+    """Копирует в зеркало фото, на которые есть ссылки. Существующий файл пропускается, только если совпадает по хэшу."""
     mirror.mkdir(parents=True, exist_ok=True)
     copied = missing = 0
     for pid in sorted(used):
@@ -65,7 +92,7 @@ def _sync_photos(photo_dir: Path, mirror: Path, used: frozenset) -> dict:
         for f in files:
             dst = mirror / f.name
             try:
-                if dst.exists() and dst.stat().st_size == f.stat().st_size:
+                if dst.exists() and _same_file(dst, f):
                     continue
                 tmp = mirror / (f.name + ".tmp")
                 tmp.write_bytes(f.read_bytes())
@@ -156,9 +183,12 @@ async def run_backup(hass: HomeAssistant, reason: str = "schedule") -> dict:
             ensure_ascii=False,
         ).encode("utf-8")
         folder = Path(hass.config.path(BACKUP_DIR))
-        name = f"{PREFIX}{now.strftime('%Y-%m-%d_%H%M%S')}.json"
-        info = await hass.async_add_executor_job(
-            _write, folder, payload, name, len(recs), BACKUP_KEEP, st["photo_dir"], used)
+        base = f"{PREFIX}{now.strftime('%Y-%m-%d_%H%M%S')}.json"
+        # Одна копия за раз: ручная и плановая не занимают одно имя и не пишут одновременно
+        async with st.setdefault("_backup_lock", asyncio.Lock()):
+            name = await hass.async_add_executor_job(_unique_name, folder, base)
+            info = await hass.async_add_executor_job(
+                _write, folder, payload, name, len(recs), BACKUP_KEEP, st["photo_dir"], used)
         status.update(ok=True, **info)
     except Exception as err:  # noqa: BLE001 — любая ошибка должна стать уведомлением, а не молчанием
         status["error"] = str(err) or err.__class__.__name__
