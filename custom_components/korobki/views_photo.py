@@ -10,7 +10,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
-from .const import MAX_PHOTO_BYTES, PHOTO_ID_RE
+from .const import MAX_PHOTO_BYTES, MAX_PHOTOS, PHOTO_ID_RE
 
 
 def _is_jpeg(body: bytes) -> bool:
@@ -25,6 +25,11 @@ def _photo_response(request: web.Request, body: bytes) -> web.Response:
     if request.headers.get("If-None-Match") == etag:
         return web.Response(status=304, headers=headers)
     return web.Response(body=body, content_type="image/jpeg", headers=headers)
+
+
+def _count_photos(folder: Path) -> int:
+    """Число основных фото (миниатюры _t не считаем)."""
+    return sum(1 for f in folder.glob("*.jpg") if not f.name.endswith("_t.jpg"))
 
 
 class _PhotoBase(HomeAssistantView):
@@ -51,6 +56,8 @@ class PhotoCollectionView(_PhotoBase):
         body = await request.read()
         if not body or len(body) > MAX_PHOTO_BYTES or not _is_jpeg(body):
             return self.json_message("Нужен JPEG до 6 МБ", 400)
+        if await self._hass.async_add_executor_job(_count_photos, self._dir) >= MAX_PHOTOS:   # квота фото
+            return self.json_message("Лимит фото на сервере исчерпан", 507)
         photo_id = secrets.token_hex(8)
         await self._hass.async_add_executor_job(self._file(photo_id).write_bytes, body)
         return self.json({"id": photo_id})
@@ -78,7 +85,13 @@ class PhotoView(_PhotoBase):
         body = await request.read()
         if not body or len(body) > MAX_PHOTO_BYTES or not _is_jpeg(body):
             return self.json_message("Нужен JPEG до 6 МБ", 400)
-        await self._hass.async_add_executor_job(self._file(photo_id).write_bytes, body)
+        def _save() -> bool:
+            if not self._file(photo_id).exists() and _count_photos(self._dir) >= MAX_PHOTOS:   # квота: новое фото сверх лимита
+                return False
+            self._file(photo_id).write_bytes(body)
+            return True
+        if not await self._hass.async_add_executor_job(_save):
+            return self.json_message("Лимит фото на сервере исчерпан", 507)
         return self.json({"ok": True})
 
     async def delete(self, request: web.Request, photo_id: str) -> web.Response:

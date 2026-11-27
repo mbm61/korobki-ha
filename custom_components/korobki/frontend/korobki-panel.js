@@ -1356,14 +1356,16 @@
     function refreshSvc() { if (S.sheet && S.sheet.type === 'svc') render(); }
     function runBackup() {
       S.svc.busy = 'Делаю копию…'; render();
-      call('POST', '/api/korobki/backup', {}).then(function (r) { return r.json(); }).then(function (j) {
-        S.svc.busy = ''; toast(j.last && j.last.ok ? 'Копия сохранена на сервере' : 'Копия не создана: ' + ((j.last && j.last.error) || 'ошибка')); loadSvc(); render();
+      call('POST', '/api/korobki/backup', {}).then(function (r) { return r.status === 429 ? { limited: true } : r.json(); }).then(function (j) {
+        S.svc.busy = ''; if (j.limited) { toast('Слишком часто. Подождите минуту.'); render(); return; }
+        toast(j.last && j.last.ok ? 'Копия сохранена на сервере' : 'Копия не создана: ' + ((j.last && j.last.error) || 'ошибка')); loadSvc(); render();
       }).catch(function () { S.svc.busy = ''; toast('Нет связи с Home Assistant'); render(); });
     }
     function doCleanup() {
       S.svc.busy = 'Очищаю…'; render();
-      call('POST', '/api/korobki/cleanup', {}).then(function (r) { return r.json(); }).then(function (j) {
-        S.svc.busy = ''; toast('Удалено лишних фото: ' + j.removed + ' (' + mb(j.freed) + ')'); loadSvc(); render();
+      call('POST', '/api/korobki/cleanup', {}).then(function (r) { return r.status === 429 ? { limited: true } : r.json(); }).then(function (j) {
+        S.svc.busy = ''; if (j.limited) { toast('Слишком часто. Подождите минуту.'); render(); return; }
+        toast('Удалено лишних фото: ' + j.removed + ' (' + mb(j.freed) + ')'); loadSvc(); render();
       }).catch(function () { S.svc.busy = ''; toast('Нет связи с Home Assistant'); render(); });
     }
     function mb(b) { return b < 1048576 ? Math.max(1, Math.round(b / 1024)) + ' КБ' : (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + ' МБ'; }

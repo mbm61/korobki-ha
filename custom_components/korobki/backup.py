@@ -20,7 +20,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.event import async_track_time_interval
 
-from .const import BACKUP_DIR, BACKUP_HOURS, BACKUP_KEEP, DOMAIN, PHOTO_ID_RE
+from .const import ACTION_COOLDOWN_S, BACKUP_DIR, BACKUP_HOURS, BACKUP_KEEP, DOMAIN, PHOTO_ID_RE
 from .gc import used_photos
 from .model import check_records
 
@@ -224,6 +224,7 @@ class BackupView(HomeAssistantView):
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
+        self._last = float("-inf")   # первый запрос проходит всегда, даже если с запуска прошло меньше минуты
 
     async def get(self, request: web.Request) -> web.Response:
         folder = Path(self._hass.config.path(BACKUP_DIR))
@@ -234,5 +235,8 @@ class BackupView(HomeAssistantView):
         })
 
     async def post(self, request: web.Request) -> web.Response:
+        if time.monotonic() - self._last < ACTION_COOLDOWN_S:   # не чаще раза в минуту
+            return self.json_message("Слишком часто. Подождите минуту.", 429)
+        self._last = time.monotonic()
         status = await run_backup(self._hass, "manual")
         return self.json({"last": status})

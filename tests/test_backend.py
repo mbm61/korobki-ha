@@ -446,4 +446,28 @@ async def main9():
     sy=open(os.path.join(ROOT,'custom_components/korobki/services.yaml'),encoding='utf-8').read()
     assert sy.startswith('find:') and 'required: true' in sy and 'query:' in sy and 'text:' in sy
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9())
+async def main10():
+    # аудит 2.1: квота записей — сверх лимита новые отклоняются, существующие правятся
+    import time as T
+    from korobki import model as M
+    now=int(T.time()*1000)
+    old=M.MAX_RECORDS; M.MAX_RECORDS=2
+    try:
+        d={'rev':1,'recs':{}}
+        mk=lambda i: {'id':'r'+str(i),'t':'place','p':None,'n':'n'+str(i),'u':now,'br':None}
+        res=M.apply_batch(d,[mk(1),mk(2),mk(3)],'A',now)
+        assert len(d['recs'])==2 and res['rejected']==1, (len(d['recs']), res['rejected'])
+        edit=dict(mk(1)); edit['n']='changed'; edit['u']=now+1; edit['br']=d['rev']
+        res=M.apply_batch(d,[edit],'A',now)
+        assert d['recs']['r1']['n']=='changed' and res['rejected']==0, d['recs']['r1']
+    finally: M.MAX_RECORDS=old
+    # квоты фото, устройств и тротлинг копии/уборки: проверяем код (без реального HA)
+    vs=open(os.path.join(ROOT,'custom_components/korobki/views_photo.py'),encoding='utf-8').read()
+    assert 'MAX_PHOTOS' in vs and ', 507)' in vs, 'фото: квота 507'
+    sy=open(os.path.join(ROOT,'custom_components/korobki/views_sync.py'),encoding='utf-8').read()
+    assert 'MAX_DEVICES' in sy and 'len(d["devices"]) < MAX_DEVICES' in sy, 'устройства: квота'
+    bk=open(os.path.join(ROOT,'custom_components/korobki/backup.py'),encoding='utf-8').read()
+    gc=open(os.path.join(ROOT,'custom_components/korobki/gc.py'),encoding='utf-8').read()
+    assert 'ACTION_COOLDOWN_S' in bk and '429' in bk and 'ACTION_COOLDOWN_S' in gc and '429' in gc, 'копия и уборка: 429'
+    print('PY10_OK квоты записей, фото, устройств, тротлинг')
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9())

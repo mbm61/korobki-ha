@@ -8,7 +8,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN, EVENT_UPDATED, LOG_LIMIT, ID_RE, LABEL_BAD_RE, MAX_RECORDS_PER_SYNC, PULL_LIMIT
+from .const import DOMAIN, EVENT_UPDATED, LOG_LIMIT, ID_RE, LABEL_BAD_RE, MAX_DEVICES, MAX_RECORDS_PER_SYNC, PULL_LIMIT
 from .model import apply_batch
 
 
@@ -67,7 +67,8 @@ class SyncView(HomeAssistantView):
             ushi = max(int(old.get("us") or 0), res["usmax"])
             if res["stale"]:   # счётчик устройства откатился: сверяемся с тем, что уже записано на сервере
                 ushi = max([ushi] + [r.get("us") or 0 for r in recs.values() if r.get("dv") == device])
-            d["devices"][device] = {"last": now, "label": label or old.get("label", ""), "us": ushi}
+            if device in d["devices"] or len(d["devices"]) < MAX_DEVICES:   # квота устройств: сверх лимита не запоминаем
+                d["devices"][device] = {"last": now, "label": label or old.get("label", ""), "us": ushi}
         interesting = res["sent"] or out or res["fixes"]
         if interesting:
             d["log"].append({

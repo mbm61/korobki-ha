@@ -11,7 +11,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.event import async_track_time_interval
 
-from .const import DOMAIN, ORPHAN_AUTO_AGE, ORPHAN_MANUAL_AGE, TRASH_MS
+from .const import ACTION_COOLDOWN_S, DOMAIN, ORPHAN_AUTO_AGE, ORPHAN_MANUAL_AGE, TRASH_MS
 
 
 def compact(d: dict) -> bool:
@@ -117,6 +117,10 @@ class CleanupView(HomeAssistantView):
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
+        self._last = float("-inf")   # первый запрос проходит всегда, даже если с запуска прошло меньше минуты
 
     async def post(self, request: web.Request) -> web.Response:
+        if time.monotonic() - self._last < ACTION_COOLDOWN_S:   # не чаще раза в минуту
+            return self.json_message("Слишком часто. Подождите минуту.", 429)
+        self._last = time.monotonic()
         return self.json(await run_gc(self._hass, ORPHAN_MANUAL_AGE))

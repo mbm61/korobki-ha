@@ -16,7 +16,7 @@ import math
 import secrets
 from typing import Any, Callable
 
-from .const import BASE_RE, COLOR_RE, ID_RE, LOST_ID, LOST_NAME, MAX_CLOCK_SKEW_MS, CONFLICT_LIMIT, PHOTO_ID_RE
+from .const import BASE_RE, COLOR_RE, ID_RE, LOST_ID, LOST_NAME, MAX_CLOCK_SKEW_MS, CONFLICT_LIMIT, MAX_RECORDS, PHOTO_ID_RE
 
 TYPES = ("home", "place", "box", "item", "cat", "settings")
 # поля, по которым записи сравниваются (метки u, r, dv, us в сравнение не входят)
@@ -169,6 +169,9 @@ def apply_batch(d: dict, incoming: list, device: str, now: int) -> dict:
             r["u"] = now
             res["clock"] += 1
         cur = recs.get(rid)
+        if cur is None and len(recs) >= MAX_RECORDS:   # квота записей: новые сверх лимита отклоняем
+            res["rejected"] += 1
+            continue
         if cur is not None and same_content(cur, r):
             res["same"] += 1
             continue
