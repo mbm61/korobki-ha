@@ -551,4 +551,30 @@ async def main12():
     assert len(res2['conflicts']) == 1, 'контроль: обычная запись даёт конфликт'
     print('PY12_OK призрачные конфликты после уборки')
 
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12());
+async def main13():
+    # задача 3: устойчивость хранилища — глубокое дерево, мусор внутри, дубли id
+    import time as T
+    from korobki import storage as S, model as M
+    now = int(T.time() * 1000)
+    node = {'id': 'leaf', 't': 'box', 'n': 'x'}
+    for i in range(3000):   # глубже прежнего рекурсивного обхода
+        node = {'id': 'n%d' % i, 't': 'box', 'n': 'b', 'ch': [node]}
+    root = {'id': 'root', 't': 'home', 'n': 'Дом', 'ch': [{'id': 'p0', 't': 'place', 'n': 'p', 'ch': [node, 'мусор', None, 5]}]}
+    out = S.migrate({'root': root, 'settings': {'qr': 'web', 'cats': [{'id': 'c1', 'n': 'c'}, 'мусор']}})
+    assert 'leaf' in out['recs'] and 'root' in out['recs'] and 'c1' in out['recs'] and out['recs']['settings']['qr'] == 'web'
+    assert out['recs']['leaf']['p'] == 'n0', out['recs']['leaf']['p']
+    dup = {'root': {'id': 'root', 't': 'home', 'ch': [{'id': 'same', 't': 'box', 'n': 'first'}, {'id': 'same', 't': 'box', 'n': 'second'}]}}
+    out2 = S.migrate(dup)
+    names = sorted(r['n'] for r in out2['recs'].values() if r['t'] == 'box')
+    assert names == ['first', 'second'], names
+    assert out2['recs']['same']['n'] == 'first', 'первая запись не перезаписана'
+    ren = [l for l in out2['log'] if l.get('ren')]
+    assert ren and ren[-1]['nren'] == 1 and ren[-1]['ren'][0]['was'] == 'same', ren
+    d = {'rev': 1, 'recs': {'junk': 'строка', 'root': {'id': 'root', 't': 'home', 'p': None, 'n': 'Дом', 'u': now, 'r': 1,
+        'd': False, 'tg': [], 'ph': [], 'c': None, 'note': '', 'o': 0, 'q': None, 'qr': '', 'base': '', 'dv': ''}}}
+    M.normalize(d, now, lambda: d['rev'] + 1)
+    assert 'junk' not in d['recs'] and 'root' in d['recs'], list(d['recs'])
+    assert M.check_records({'x': 'junk'})[0]['id'] == 'x'
+    print('PY13_OK хранилище: глубина, мусор, дубли')
+
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13());

@@ -237,7 +237,7 @@ def normalize(d: dict, now: int, bump: Callable[[], int]) -> list[dict]:
 
     # 0. безопасность данных, пришедших из старых версий или из ручной правки файла хранилища:
     #    записи с недопустимым id удаляются, недопустимые цвет, родитель, категории и фото очищаются
-    for rid in [k for k, r in recs.items() if not isinstance(k, str) or not ID_RE.match(k) or r.get("id") != k]:
+    for rid in [k for k, r in recs.items() if not isinstance(r, dict) or not isinstance(k, str) or not ID_RE.match(k) or r.get("id") != k]:
         del recs[rid]
         fixes.append({"id": str(rid)[:20], "n": "", "t": "?", "what": "удалена запись с недопустимым id"})
     for r in list(recs.values()):
