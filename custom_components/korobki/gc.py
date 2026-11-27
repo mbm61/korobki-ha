@@ -20,7 +20,8 @@ def compact(d: dict) -> bool:
     changed = False
     for r in d["recs"].values():
         if r.get("d") and r.get("n") and now - r["u"] > TRASH_MS:
-            r.update({"n": "", "note": "", "tg": [], "ph": [], "q": None, "c": None})
+            # cpt: запись — результат уборки. Конфликт с ней не создаём: проигравшая версия пустая, а не чья-то правка
+            r.update({"n": "", "note": "", "tg": [], "ph": [], "q": None, "c": None, "cpt": True})
             if not changed:
                 d["rev"] += 1
                 changed = True

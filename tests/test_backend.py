@@ -533,4 +533,22 @@ async def main11():
     assert rC['resync'] is False, 'старый клиент без device флаг не получает'
     print('PY11_OK уборка отметок, resync')
 
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11());
+async def main12():
+    # задача 2: после уборки (cpt) одновременная правка не создаёт призрачного конфликта
+    import time as T
+    from korobki import model as M
+    now = int(T.time() * 1000)
+    def base(extra):
+        r = {'id': 'x', 't': 'box', 'p': 'root', 'n': '', 'd': True, 'u': now - 1000, 'r': 5, 'dv': 'S', 'o': 0, 'tg': [], 'ph': [], 'note': '', 'c': None, 'q': None, 'qr': '', 'base': ''}
+        r.update(extra); return r
+    inc = {'id': 'x', 't': 'box', 'p': 'root', 'n': 'Ожила', 'd': False, 'u': now, 'br': 3, 'o': 0, 'tg': [], 'ph': [], 'note': ''}
+    d = {'rev': 5, 'recs': {'x': base({'cpt': True})}}
+    res = M.apply_batch(d, [dict(inc)], 'A', now)
+    assert res['conflicts'] == [], res['conflicts']
+    assert d['recs']['x']['n'] == 'Ожила', d['recs']['x']
+    d2 = {'rev': 5, 'recs': {'x': base({})}}
+    res2 = M.apply_batch(d2, [dict(inc)], 'A', now)
+    assert len(res2['conflicts']) == 1, 'контроль: обычная запись даёт конфликт'
+    print('PY12_OK призрачные конфликты после уборки')
+
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12());

@@ -197,7 +197,8 @@ def apply_batch(d: dict, incoming: list, device: str, now: int) -> dict:
         else:
             # одновременная правка: побеждает более поздняя, проигравшая версия уходит в журнал конфликтов
             accept = r["u"] > cur["u"]
-            c = _conflict(cur, r, accept, now)
+            # запись уже уборкой очищена (cpt): спорить не о чем, конфликт «призрачный» — не создаём
+            c = None if cur.get("cpt") else _conflict(cur, r, accept, now)
             if c:
                 res["conflicts"].append(c)
         if not accept:
