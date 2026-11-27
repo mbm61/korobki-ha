@@ -1,12 +1,13 @@
-# Автоматический релиз: при загрузке в main читает version из manifest.json
+# Автоматический релиз: после успешного прогона CI на main читает version из manifest.json
 # и создаёт релиз с таким тегом, если его ещё нет. HACS увидит новую версию.
+# Сломанный коммит не выпускается: без зелёного CI релиза не будет.
 name: Release
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
-    paths:
-      - custom_components/korobki/manifest.json
   workflow_dispatch:
 
 permissions:
@@ -14,17 +15,22 @@ permissions:
 
 jobs:
   release:
+    # workflow_dispatch запускает вручную; после CI — только если он прошёл успешно
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Create release if version is new
         env:
           GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           VERSION=$(python3 -c "import json; print(json.load(open('custom_components/korobki/manifest.json'))['version'])")
-          echo "Версия в manifest.json: $VERSION"
+          echo "Версия в manifest.json: $VERSION (коммит $TARGET_SHA)"
           if gh release view "$VERSION" >/dev/null 2>&1; then
             echo "Релиз $VERSION уже есть, ничего не делаю."
           else
-            gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
+            gh release create "$VERSION" --target "$TARGET_SHA" --title "$VERSION" --generate-notes
           fi
