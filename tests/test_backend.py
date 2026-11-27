@@ -498,4 +498,39 @@ async def main10():
     gc=open(os.path.join(ROOT,'custom_components/korobki/gc.py'),encoding='utf-8').read()
     assert 'ACTION_COOLDOWN_S' in bk and '429' in bk and 'ACTION_COOLDOWN_S' in gc and '429' in gc, 'копия и уборка: 429'
     print('PY10_OK квоты записей, фото, устройств, тротлинг')
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9())
+async def main11():
+    # задача 1: уборка отметок старше полугода и флаг resync для устройств, пропустивших уборку
+    import time as T
+    from korobki import gc as G
+    from korobki import const as C
+    now = int(T.time() * 1000); day = 86400 * 1000
+    d = {'rev': 5, 'purged': 0, 'log': [], 'recs': {
+        'old_tomb': {'id': 'old_tomb', 'p': 'root', 't': 'box', 'n': '', 'd': True, 'u': now - 200 * day, 'r': 5},
+        'new_tomb': {'id': 'new_tomb', 'p': 'root', 't': 'box', 'n': '', 'd': True, 'u': now - 10 * day, 'r': 5},
+        'parent_tomb': {'id': 'parent_tomb', 'p': 'root', 't': 'box', 'n': '', 'd': True, 'u': now - 200 * day, 'r': 5},
+        'child': {'id': 'child', 'p': 'parent_tomb', 't': 'item', 'n': 'вещь', 'd': False, 'u': now, 'r': 5},
+    }}
+    assert G.purge_tombstones(d, now) == 1
+    assert 'old_tomb' not in d['recs'] and 'new_tomb' in d['recs'] and 'parent_tomb' in d['recs'], list(d['recs'])
+    assert d['rev'] == 6 and d['purged'] == now and d['log'][-1]['pur'] == 1 and d['log'][-1]['dev'] == 'server'
+    assert G.purge_tombstones(d, now) == 0 and d['rev'] == 6, 'повторная уборка ничего не меняет'
+    # ответ синхронизации: флаг resync только у того, кто не был на связи во время уборки
+    Store.legacy = None
+    h = Hass(); assert await k.async_setup(h, {}) is True
+    sv = [v for v in h.http.views if type(v).__name__ == 'SyncView'][0]
+    st = h.data['korobki']; dd = st['data']
+    await sv.post(Req({'since': 0, 'device': 'A', 'label': 'a', 'records': []}))
+    rA = (await sv.post(Req({'since': 1, 'device': 'A', 'label': 'a', 'records': []})))[2]
+    assert rA['resync'] is False, 'устройство на связи: уборки не было'
+    dd['purged'] = int(T.time() * 1000) + 1000   # уборка случилась после последней связи устройства A
+    rA = (await sv.post(Req({'since': 1, 'device': 'A', 'label': 'a', 'records': []})))[2]
+    assert rA['resync'] is True, 'устройство пропустило уборку'
+    rA = (await sv.post(Req({'since': 0, 'device': 'A', 'label': 'a', 'records': []})))[2]
+    assert rA['resync'] is False, 'полная пересинхронизация (since=0) флаг не ставит'
+    rB = (await sv.post(Req({'since': 3, 'device': 'B', 'label': 'b', 'records': []})))[2]
+    assert rB['resync'] is True, 'неизвестное устройство с курсором тоже проходит полную пересинхронизацию'
+    rC = (await sv.post(Req({'since': 3, 'records': []})))[2]
+    assert rC['resync'] is False, 'старый клиент без device флаг не получает'
+    print('PY11_OK уборка отметок, resync')
+
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11());

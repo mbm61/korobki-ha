@@ -61,6 +61,9 @@ class SyncView(HomeAssistantView):
                 out[rid] = recs[rid]
         out = list(out.values())
 
+        # Устройство пропустило уборку отметок об удалении (не было на связи дольше полугода): ему нужна полная пересинхронизация.
+        # Проверяем до обновления времени последней связи устройства
+        resync = bool(device) and since > 0 and d["devices"].get(device, {}).get("last", 0) < d.get("purged", 0)
         ushi = 0
         if device:
             old = d["devices"].get(device, {})
@@ -84,7 +87,7 @@ class SyncView(HomeAssistantView):
         return self.json({
             "rev": cursor, "head": d["rev"], "more": more, "rest": rest, "version": st["version"], "records": out,
             "conflicts": res["conflicts"], "nconf": len(d["conflicts"]), "fixes": len(res["fixes"]),
-            "fixlist": res["fixes"][:20], "stale": res["stale"], "ushi": ushi,
+            "fixlist": res["fixes"][:20], "stale": res["stale"], "ushi": ushi, "resync": resync,
         })
 
 

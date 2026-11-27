@@ -832,7 +832,9 @@
         }).then(function (r) { return r.json(); }).then(function (j) {
           /* Сервер откатился (восстановили из копии): его ревизия меньше нашего курсора. Курсор и номера записей старые,
              поэтому пересинхронизируем всё: since = 0, номера ревизий сбрасываем, ответ на старый курсор не применяем */
-          if (typeof j.head === 'number' && isFinite(j.head) && j.head < prevSince) {
+          /* Флаг resync: устройство не было на связи дольше полугода, сервер уже удалил отметки об удалении.
+             Тот же путь: полная пересинхронизация. Сервер флаг при since = 0 не ставит, зацикливания нет */
+          if ((typeof j.head === 'number' && isFinite(j.head) && j.head < prevSince) || j.resync === true) {
             since = 0; Object.keys(recs).forEach(function (id) { if (recs[id]) delete recs[id].br; }); doPersist();
             return step();
           }

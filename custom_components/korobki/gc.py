@@ -11,7 +11,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.event import async_track_time_interval
 
-from .const import ACTION_COOLDOWN_S, DOMAIN, ORPHAN_AUTO_AGE, ORPHAN_MANUAL_AGE, TRASH_MS
+from .const import ACTION_COOLDOWN_S, DOMAIN, LOG_LIMIT, ORPHAN_AUTO_AGE, ORPHAN_MANUAL_AGE, TOMB_KEEP_MS, TRASH_MS
 
 
 def compact(d: dict) -> bool:
@@ -26,6 +26,29 @@ def compact(d: dict) -> bool:
                 changed = True
             r["r"] = d["rev"]
     return changed
+
+
+def purge_tombstones(d: dict, now: int) -> int:
+    """Удаляет отметки об удалении старше полугода (пустое имя, d=true), на которые не ссылаются другие записи.
+
+    Ревизия поднимается, момент уборки запоминается в d["purged"] (по нему сервер понимает, кто пропустил уборку),
+    в журнал пишется строка. Возвращает число удалённых записей.
+    """
+    parents = {r.get("p") for r in d["recs"].values() if r.get("p")}
+    old = [rid for rid, r in d["recs"].items()
+           if r.get("d") and r.get("n") == "" and now - (r.get("u") or 0) > TOMB_KEEP_MS and rid not in parents]
+    if not old:
+        return 0
+    for rid in old:
+        del d["recs"][rid]
+    d["rev"] += 1
+    d["purged"] = now
+    d["log"].append({
+        "t": now, "dev": "server", "lb": "уборка отметок", "sent": 0, "acc": 0, "same": 0, "ign": 0, "rej": 0,
+        "con": 0, "fix": 0, "clk": 0, "pull": 0, "rev": d["rev"], "pur": len(old),
+    })
+    del d["log"][:-LOG_LIMIT]
+    return len(old)
 
 
 def used_photos(recs: dict) -> frozenset:
@@ -73,7 +96,9 @@ def photo_stats(photo_dir: Path, used, min_age: float, delete: bool) -> dict:
 async def run_gc(hass: HomeAssistant, min_age: float) -> dict:
     st = hass.data[DOMAIN]
     d = st["data"]
-    if compact(d):
+    changed = compact(d)
+    changed = bool(purge_tombstones(d, int(time.time() * 1000))) or changed
+    if changed:
         st["store"].async_delay_save(lambda: d, 1)
     return await hass.async_add_executor_job(photo_stats, st["photo_dir"], used_photos(d["recs"]), min_age, True)
 

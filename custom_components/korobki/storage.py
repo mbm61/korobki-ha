@@ -23,6 +23,7 @@ def ensure_schema(data: dict) -> dict:
     data.setdefault("log", [])
     data.setdefault("conflicts", [])
     data.setdefault("devices", {})
+    data.setdefault("purged", 0)   # момент последней уборки отметок об удалении (мс); см. gc.purge_tombstones
     return data
 
 
