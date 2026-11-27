@@ -1,7 +1,9 @@
     /* --- обмен с Home Assistant --- */
     function call(method, path, body, type) {
       var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      var tm = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+      /* Таймаут 20 с; для тела (фото до 6 МБ) он растёт с размером, из расчёта не меньше 64 КБ/с на отправку */
+      var size = body && typeof body.size === 'number' ? body.size : 0, lim = 20000 + Math.ceil(size / 65536) * 1000;
+      var tm = setTimeout(function () { if (ctl) ctl.abort(); }, lim);
       return env.request(method, path, body, type, ctl ? ctl.signal : undefined).then(function (r) {
         clearTimeout(tm);
         if (r.status === 401 || r.status === 403) { var e = new Error('auth'); e.auth = true; throw e; }
@@ -84,8 +86,9 @@
               });
             }
             return call('PUT', '/api/korobki/photo/' + id, abToBlob(rec.full), 'image/jpeg')
-              .then(function () { return rec.thumb ? call('PUT', '/api/korobki/photo/' + id + '/thumb', abToBlob(rec.thumb), 'image/jpeg') : null; })
-              .then(function () { delete upFail[id]; upq = upq.filter(function (x) { return x !== id; }); rec.up = 1; dbPut('photos', id, rec); doPersist(); }, function (e) {
+              .then(function () { return thumbBlobFor(rec); })
+              .then(function (tb) { return tb ? call('PUT', '/api/korobki/photo/' + id + '/thumb', tb, 'image/jpeg') : null; })
+              .then(function () { delete upFail[id]; upq = upq.filter(function (x) { return x !== id; }); updPhoto(id, function (cur) { cur.up = 1; }); doPersist(); }, function (e) {
                 if (e && e.http && e.http < 500) { upFail[id] = { code: e.http, t: Date.now() }; return null; }   // 4xx: фото остаётся в очереди
                 throw e;
               });

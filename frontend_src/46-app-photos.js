@@ -23,17 +23,26 @@
       }
       return null;
     }
+    /* Запись фото меняется по одному id строго по очереди: dbGet → изменение → dbPut.
+       Иначе full и thumb, загруженные одновременно, читают одну и ту же старую запись и затирают друг друга */
+    var PHOTO_CHAIN = {};
+    function updPhoto(id, patch) {
+      var prev = PHOTO_CHAIN[id] || Promise.resolve();
+      var next = prev.then(function () {
+        return new Promise(function (res) {
+          dbGet('photos', id, function (cur) { cur = cur || { up: 1 }; patch(cur); dbPut('photos', id, cur); res(); });
+        });
+      });
+      PHOTO_CHAIN[id] = next.catch(function () {});   // сбой одного шага не останавливает очередь
+      return next;
+    }
     function fetchPhoto(id, full, key) {
       call('GET', '/api/korobki/photo/' + id + (full ? '' : '/thumb')).then(function (r) {
         if (!r.ok) { var e = new Error('missing'); e.missing = true; throw e; }
         return r.blob();
       }).then(function (b) {
         return blobToAb(b).then(function (ab) {
-          dbGet('photos', id, function (cur) {
-            cur = cur || { up: 1 };
-            if (full) cur.full = ab; else cur.thumb = ab;
-            dbPut('photos', id, cur);
-          });
+          updPhoto(id, function (cur) { if (full) cur.full = ab; else cur.thumb = ab; });
           URLS[key] = URL.createObjectURL(b); delete PEND[key]; later();
         });
       }).catch(function (e) { PEND[key] = e && e.missing ? 3 : 2; });
@@ -53,12 +62,25 @@
     }
     function firstPhoto(n) { return n.ph && n.ph[0] ? photoUrl(n.ph[0]) : null; }
     function toBlob(img, max, q, cb) {
-      var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+      var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(w, h));
       var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       c.toBlob(cb, 'image/jpeg', q);
     }
+    /* Уменьшение фото. EXIF-ориентация: на старых iOS обычный <img> её не применяет, а createImageBitmap с
+       imageOrientation:'from-image' применяет. Если его нет или он не сработал, берём прежний путь через <img> */
     function shrink(file, cb) {
+      if (window.createImageBitmap) {
+        createImageBitmap(file, { imageOrientation: 'from-image' }).then(function (bmp) {
+          toBlob(bmp, 1000, 0.72, function (full) {
+            toBlob(bmp, 240, 0.7, function (thumb) { if (bmp.close) bmp.close(); cb(full, thumb); });
+          });
+        }).catch(function () { shrinkImg(file, cb); });
+        return;
+      }
+      shrinkImg(file, cb);
+    }
+    function shrinkImg(file, cb) {
       var url = URL.createObjectURL(file), img = new Image();
       img.onload = function () {
         toBlob(img, 1000, 0.72, function (full) {
@@ -67,6 +89,14 @@
       };
       img.onerror = function () { URL.revokeObjectURL(url); cb(null, null); };
       img.src = url;
+    }
+    /* Миниатюра для отправки на сервер: не больше THUMB_MAX. Если сохранена полноразмерная (старый импорт)
+       или миниатюры нет, делаем её из полного фото. Полноразмерная картинка как миниатюра не уходит */
+    var THUMB_MAX = 512 * 1024;
+    function thumbBlobFor(rec) {
+      if (rec.thumb && rec.thumb.byteLength <= THUMB_MAX) return Promise.resolve(abToBlob(rec.thumb));
+      if (!rec.full) return Promise.resolve(null);
+      return new Promise(function (res) { shrink(abToBlob(rec.full), function (full, thumb) { res(thumb || null); }); });
     }
     function addPhotoLocal(file) {
       return new Promise(function (resolve) {

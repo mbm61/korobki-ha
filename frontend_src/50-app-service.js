@@ -167,7 +167,8 @@
         if (rep.phBad[pid] || !/^[0-9a-f]{16}$/.test(pid)) return;
         try {
           var full = ph[pid].f ? b64ToAb(ph[pid].f) : null, th = ph[pid].t ? b64ToAb(ph[pid].t) : null;
-          dbPut('photos', pid, { full: full || th, thumb: th || full, up: 0 });
+          /* миниатюра отдельно: если её нет, при отправке сделаем из полного фото (thumbBlobFor) */
+          dbPut('photos', pid, { full: full || th, thumb: th, up: 0 });
           if (upq.indexOf(pid) < 0) upq.push(pid);
         } catch (e) {}
       });

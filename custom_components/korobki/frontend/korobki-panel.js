@@ -800,7 +800,9 @@
     /* --- обмен с Home Assistant --- */
     function call(method, path, body, type) {
       var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      var tm = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+      /* Таймаут 20 с; для тела (фото до 6 МБ) он растёт с размером, из расчёта не меньше 64 КБ/с на отправку */
+      var size = body && typeof body.size === 'number' ? body.size : 0, lim = 20000 + Math.ceil(size / 65536) * 1000;
+      var tm = setTimeout(function () { if (ctl) ctl.abort(); }, lim);
       return env.request(method, path, body, type, ctl ? ctl.signal : undefined).then(function (r) {
         clearTimeout(tm);
         if (r.status === 401 || r.status === 403) { var e = new Error('auth'); e.auth = true; throw e; }
@@ -883,8 +885,9 @@
               });
             }
             return call('PUT', '/api/korobki/photo/' + id, abToBlob(rec.full), 'image/jpeg')
-              .then(function () { return rec.thumb ? call('PUT', '/api/korobki/photo/' + id + '/thumb', abToBlob(rec.thumb), 'image/jpeg') : null; })
-              .then(function () { delete upFail[id]; upq = upq.filter(function (x) { return x !== id; }); rec.up = 1; dbPut('photos', id, rec); doPersist(); }, function (e) {
+              .then(function () { return thumbBlobFor(rec); })
+              .then(function (tb) { return tb ? call('PUT', '/api/korobki/photo/' + id + '/thumb', tb, 'image/jpeg') : null; })
+              .then(function () { delete upFail[id]; upq = upq.filter(function (x) { return x !== id; }); updPhoto(id, function (cur) { cur.up = 1; }); doPersist(); }, function (e) {
                 if (e && e.http && e.http < 500) { upFail[id] = { code: e.http, t: Date.now() }; return null; }   // 4xx: фото остаётся в очереди
                 throw e;
               });
@@ -962,17 +965,26 @@
       }
       return null;
     }
+    /* Запись фото меняется по одному id строго по очереди: dbGet → изменение → dbPut.
+       Иначе full и thumb, загруженные одновременно, читают одну и ту же старую запись и затирают друг друга */
+    var PHOTO_CHAIN = {};
+    function updPhoto(id, patch) {
+      var prev = PHOTO_CHAIN[id] || Promise.resolve();
+      var next = prev.then(function () {
+        return new Promise(function (res) {
+          dbGet('photos', id, function (cur) { cur = cur || { up: 1 }; patch(cur); dbPut('photos', id, cur); res(); });
+        });
+      });
+      PHOTO_CHAIN[id] = next.catch(function () {});   // сбой одного шага не останавливает очередь
+      return next;
+    }
     function fetchPhoto(id, full, key) {
       call('GET', '/api/korobki/photo/' + id + (full ? '' : '/thumb')).then(function (r) {
         if (!r.ok) { var e = new Error('missing'); e.missing = true; throw e; }
         return r.blob();
       }).then(function (b) {
         return blobToAb(b).then(function (ab) {
-          dbGet('photos', id, function (cur) {
-            cur = cur || { up: 1 };
-            if (full) cur.full = ab; else cur.thumb = ab;
-            dbPut('photos', id, cur);
-          });
+          updPhoto(id, function (cur) { if (full) cur.full = ab; else cur.thumb = ab; });
           URLS[key] = URL.createObjectURL(b); delete PEND[key]; later();
         });
       }).catch(function (e) { PEND[key] = e && e.missing ? 3 : 2; });
@@ -992,12 +1004,25 @@
     }
     function firstPhoto(n) { return n.ph && n.ph[0] ? photoUrl(n.ph[0]) : null; }
     function toBlob(img, max, q, cb) {
-      var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+      var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(w, h));
       var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       c.toBlob(cb, 'image/jpeg', q);
     }
+    /* Уменьшение фото. EXIF-ориентация: на старых iOS обычный <img> её не применяет, а createImageBitmap с
+       imageOrientation:'from-image' применяет. Если его нет или он не сработал, берём прежний путь через <img> */
     function shrink(file, cb) {
+      if (window.createImageBitmap) {
+        createImageBitmap(file, { imageOrientation: 'from-image' }).then(function (bmp) {
+          toBlob(bmp, 1000, 0.72, function (full) {
+            toBlob(bmp, 240, 0.7, function (thumb) { if (bmp.close) bmp.close(); cb(full, thumb); });
+          });
+        }).catch(function () { shrinkImg(file, cb); });
+        return;
+      }
+      shrinkImg(file, cb);
+    }
+    function shrinkImg(file, cb) {
       var url = URL.createObjectURL(file), img = new Image();
       img.onload = function () {
         toBlob(img, 1000, 0.72, function (full) {
@@ -1006,6 +1031,14 @@
       };
       img.onerror = function () { URL.revokeObjectURL(url); cb(null, null); };
       img.src = url;
+    }
+    /* Миниатюра для отправки на сервер: не больше THUMB_MAX. Если сохранена полноразмерная (старый импорт)
+       или миниатюры нет, делаем её из полного фото. Полноразмерная картинка как миниатюра не уходит */
+    var THUMB_MAX = 512 * 1024;
+    function thumbBlobFor(rec) {
+      if (rec.thumb && rec.thumb.byteLength <= THUMB_MAX) return Promise.resolve(abToBlob(rec.thumb));
+      if (!rec.full) return Promise.resolve(null);
+      return new Promise(function (res) { shrink(abToBlob(rec.full), function (full, thumb) { res(thumb || null); }); });
     }
     function addPhotoLocal(file) {
       return new Promise(function (resolve) {
@@ -1344,7 +1377,8 @@
         if (rep.phBad[pid] || !/^[0-9a-f]{16}$/.test(pid)) return;
         try {
           var full = ph[pid].f ? b64ToAb(ph[pid].f) : null, th = ph[pid].t ? b64ToAb(ph[pid].t) : null;
-          dbPut('photos', pid, { full: full || th, thumb: th || full, up: 0 });
+          /* миниатюра отдельно: если её нет, при отправке сделаем из полного фото (thumbBlobFor) */
+          dbPut('photos', pid, { full: full || th, thumb: th, up: 0 });
           if (upq.indexOf(pid) < 0) upq.push(pid);
         } catch (e) {}
       });

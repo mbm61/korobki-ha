@@ -632,4 +632,21 @@ async def main16():
     assert "if (!r.ok) return;   // сервер не принял" in js5, 'неудачная отправка остаётся в очереди'
     print('PY16_OK снятие конфликтов без связи')
 
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13()); asyncio.run(main14()); asyncio.run(main15()); asyncio.run(main16());
+async def main17():
+    # задачи 7–10: фото — очередь записи по id, миниатюра при отправке, таймаут по размеру, EXIF-ориентация
+    js6 = open(os.path.join(ROOT, 'custom_components/korobki/frontend/korobki-panel.js'), encoding='utf-8').read()
+    assert 'var PHOTO_CHAIN = {};' in js6 and 'function updPhoto(id, patch)' in js6, 'очередь записи фото по id'
+    assert 'cur = cur || { up: 1 };' in js6, 'updPhoto: запись без данных не падает'
+    assert 'function thumbBlobFor(rec)' in js6 and 'var THUMB_MAX = 512 * 1024;' in js6, 'миниатюра для отправки'
+    assert "thumb: th, up: 0" in js6, 'импорт: миниатюра не подменяется полным фото'
+    assert "lim = 20000 + Math.ceil(size / 65536) * 1000" in js6, 'таймаут растёт с размером тела'
+    assert "createImageBitmap(file, { imageOrientation: 'from-image' })" in js6, 'EXIF-ориентация через createImageBitmap'
+    assert 'function shrinkImg(file, cb)' in js6, 'запасной путь через <img> сохранён'
+    assert 'if (bmp.close) bmp.close();' in js6, 'ImageBitmap освобождается'
+    vp = open(os.path.join(ROOT, 'custom_components/korobki/views_photo.py'), encoding='utf-8').read()
+    assert 'len(body) > MAX_THUMB_BYTES' in vp, 'сервер проверяет размер миниатюры'
+    cn = open(os.path.join(ROOT, 'custom_components/korobki/const.py'), encoding='utf-8').read()
+    assert 'MAX_THUMB_BYTES = 512 * 1024' in cn, 'константа лимита миниатюры'
+    print('PY17_OK фото: очередь, миниатюра, таймаут, EXIF')
+
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13()); asyncio.run(main14()); asyncio.run(main15()); asyncio.run(main16()); asyncio.run(main17());

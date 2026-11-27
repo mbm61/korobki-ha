@@ -10,7 +10,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
-from .const import MAX_PHOTO_BYTES, MAX_PHOTOS, PHOTO_ID_RE
+from .const import MAX_PHOTO_BYTES, MAX_PHOTOS, MAX_THUMB_BYTES, PHOTO_ID_RE
 
 
 def _is_jpeg(body: bytes) -> bool:
@@ -130,7 +130,7 @@ class PhotoThumbView(_PhotoBase):
         if not await self._hass.async_add_executor_job(self._file(photo_id).exists):
             return self.json_message("Нет такого фото", 404)
         body = await request.read()
-        if not body or len(body) > MAX_PHOTO_BYTES or not _is_jpeg(body):
-            return self.json_message("Нужен JPEG до 6 МБ", 400)
+        if not body or len(body) > MAX_THUMB_BYTES or not _is_jpeg(body):   # миниатюра, а не полное фото: лимит меньше
+            return self.json_message("Нужен JPEG миниатюры до 512 КБ", 400)
         await self._hass.async_add_executor_job(self._file(photo_id, thumb=True).write_bytes, body)
         return self.json({"ok": True})
