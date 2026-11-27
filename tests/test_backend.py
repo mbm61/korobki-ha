@@ -460,6 +460,12 @@ async def main9():
     r2=await pv.get(Rq(r1.headers['ETag'])); assert r2.status==304 and r2.body==b'', r2.status
     pj.write_text("var VERSION = '__KOROBKI_VERSION__'; // новая",encoding='utf-8'); os.utime(pj,(os.path.getmtime(pj)+5,)*2)
     r3=await pv.get(Rq(r1.headers['ETag'])); assert r3.status==200 and r3.headers['ETag']!=r1.headers['ETag'] and '// новая'.encode('utf-8') in r3.body
+    # ---- аудит 2.5: фразы подхватываются без перезапуска; зависимости манифеста ----
+    vo=open(os.path.join(ROOT,'custom_components/korobki/voice.py'),encoding='utf-8').read()
+    assert 'has_service("conversation", "reload")' in vo and 'blocking=False' in vo, 'голос: reload conversation'
+    import json as _j
+    mf=_j.load(open(os.path.join(ROOT,'custom_components/korobki/manifest.json'),encoding='utf-8'))
+    assert mf['after_dependencies']==['conversation','persistent_notification'], mf.get('after_dependencies')
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
 async def main10():
     # аудит 2.1: квота записей — сверх лимита новые отклоняются, существующие правятся

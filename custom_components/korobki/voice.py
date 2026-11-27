@@ -128,5 +128,11 @@ async def async_setup_voice(hass: HomeAssistant) -> None:
     try:
         intent.async_register(hass, FindIntent())
         await hass.async_add_executor_job(write_sentences, Path(hass.config.path("custom_sentences")))
+        # Новые фразы подхватываются без перезапуска Home Assistant, если компонент conversation уже работает
+        try:
+            if hass.services.has_service("conversation", "reload"):
+                await hass.services.async_call("conversation", "reload", blocking=False)
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("Коробки: фразы записаны, но conversation не перечитан; нужен перезапуск HA")
     except Exception:  # noqa: BLE001
         _LOGGER.exception("Коробки: не удалось подключить голосовой поиск")
