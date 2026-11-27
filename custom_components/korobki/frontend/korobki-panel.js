@@ -431,7 +431,13 @@
   /* ---------- Приложение ---------- */
   function createApp(host, sr, env) {
     var DEF = '#4f729f', MAXPH = 8;
-    var uid = function () { return Math.random().toString(36).slice(2, 9); };
+    /* Id записи: 16 hex-символов из криптогенератора (Math.random даёт предсказуемые и короткие id). Старые id не меняем */
+    var uid = function () {
+      var a = new Uint8Array(8);
+      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a);
+      else for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256);
+      return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    };
     var oSeq = 0;
     function nextO() { return Date.now() * 1000 + (oSeq++ % 1000); }
     var P = function (n, c, ch) { return { id: uid(), t: 'place', n: n, c: c, ch: ch, ph: [], o: nextO() }; };

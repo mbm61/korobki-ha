@@ -466,6 +466,10 @@ async def main9():
     import json as _j
     mf=_j.load(open(os.path.join(ROOT,'custom_components/korobki/manifest.json'),encoding='utf-8'))
     assert mf['after_dependencies']==['conversation','persistent_notification'], mf.get('after_dependencies')
+    # ---- аудит 2.6: id записей — криптогенератор, без Math.random().toString(36) ----
+    js2=open(os.path.join(ROOT,'custom_components/korobki/frontend/korobki-panel.js'),encoding='utf-8').read()
+    assert 'Math.random().toString(36).slice(2, 9)' not in js2, 'uid: осталась старая генерация'
+    assert 'window.crypto.getRandomValues(a)' in js2 and 'var uid = function ()' in js2, 'uid: криптогенератор'
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
 async def main10():
     # аудит 2.1: квота записей — сверх лимита новые отклоняются, существующие правятся
