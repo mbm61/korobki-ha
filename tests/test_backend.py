@@ -450,6 +450,16 @@ async def main9():
     assert 'logoutWipe' in ih and "deleteDatabase('korobki-local-pwa')" in ih, 'выход со стиранием'
     assert "window.confirm('Токен и все данные будут отправлены на этот адрес. Продолжить?')" in js, 'подтверждение смены сервера'
     assert 'data-logoutwipe' in js and 'env.logoutWipe' in js, 'кнопка выхода со стиранием'
+    # ---- аудит 2.3: панель отдаётся с ETag и 304 на If-None-Match ----
+    from korobki.views_app import PanelJsView
+    pj=pathlib.Path(tempfile.mkdtemp())/'panel.js'; pj.write_text("var VERSION = '__KOROBKI_VERSION__';",encoding='utf-8')
+    pv=PanelJsView(Hass(), pj, '9.9.9')
+    class Rq: 
+        def __init__(self, inm=None): self.headers={'If-None-Match': inm} if inm else {}
+    r1=await pv.get(Rq()); assert r1.status==200 and b"'9.9.9'" in r1.body and r1.headers['ETag'].startswith('"'), r1.headers
+    r2=await pv.get(Rq(r1.headers['ETag'])); assert r2.status==304 and r2.body==b'', r2.status
+    pj.write_text("var VERSION = '__KOROBKI_VERSION__'; // новая",encoding='utf-8'); os.utime(pj,(os.path.getmtime(pj)+5,)*2)
+    r3=await pv.get(Rq(r1.headers['ETag'])); assert r3.status==200 and r3.headers['ETag']!=r1.headers['ETag'] and '// новая'.encode('utf-8') in r3.body
     print('PY9_OK аудит: sw, санитизация, маршруты, IDB, фото, откат, квоты, выход')
 async def main10():
     # аудит 2.1: квота записей — сверх лимита новые отклоняются, существующие правятся
