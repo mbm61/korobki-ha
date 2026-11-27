@@ -623,4 +623,13 @@ async def main15():
     assert '_unique_name, folder, base' in bsrc and '_backup_lock' in bsrc, 'run_backup: имя и блокировка'
     print('PY15_OK копии: хэш фото, суффиксы имён')
 
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13()); asyncio.run(main14()); asyncio.run(main15());
+async def main16():
+    # задача 5: снятие конфликта без связи — очередь, пометка, повтор при связи
+    js5 = open(os.path.join(ROOT, 'custom_components/korobki/frontend/korobki-panel.js'), encoding='utf-8').read()
+    assert "var DKEY = 'korobki-dismiss'" in js5 and 'function sendDismiss()' in js5, 'очередь снятых конфликтов'
+    assert 'Ожидает отправки: снимется, когда появится связь' in js5, 'пометка «ожидает»'
+    assert 'sendDismiss();   // связь есть' in js5 and 'sendDismiss();   // открыли Сервис' in js5, 'повтор при связи'
+    assert "if (!r.ok) return;   // сервер не принял" in js5, 'неудачная отправка остаётся в очереди'
+    print('PY16_OK снятие конфликтов без связи')
+
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13()); asyncio.run(main14()); asyncio.run(main15()); asyncio.run(main16());

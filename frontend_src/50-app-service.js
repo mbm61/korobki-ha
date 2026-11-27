@@ -177,6 +177,7 @@
     }
     function loadSvc() {
       S.svc.stats = null; S.svc.statsErr = false;
+      sendDismiss();   // открыли Сервис: если связь есть, очередь снятых конфликтов уходит сразу
       try { if (navigator.storage && navigator.storage.persisted) navigator.storage.persisted().then(function (v) { S.svc.persisted = v; refreshSvc(); }); } catch (e) {}
       try { if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { S.svc.est = e; refreshSvc(); }); } catch (e) {}
       S.svc.log = null;

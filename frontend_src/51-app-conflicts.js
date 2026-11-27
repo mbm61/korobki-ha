@@ -20,7 +20,7 @@
       var rows = c.fields.filter(function (f) { return f !== 'o'; }).map(function (f) {
         return '<div class="cdiff"><b>' + (FNAME[f] || f) + ':</b> сейчас «' + esc(fmtVal(f, k)) + '», другая версия «' + esc(fmtVal(f, l)) + '»</div>';
       }).join('');
-      return '<div class="cbox"><div class="cname">' + esc(nm) + ' <span class="hint">' + fmtT(c.t) + '</span></div><div class="hint">' + esc(who) + '</div>' + rows +
+      return '<div class="cbox"><div class="cname">' + esc(nm) + ' <span class="hint">' + fmtT(c.t) + '</span></div><div class="hint">' + esc(who) + '</div>' + (pendingDismiss.indexOf(c.id) > -1 ? '<div class="hint">Ожидает отправки: снимется, когда появится связь</div>' : '') + rows +
         '<div class="actions"><button class="btn primary" data-cres="' + esc(c.id) + '">Вернуть другую версию</button><button class="btn" data-cdis="' + esc(c.id) + '">Оставить как есть</button></div></div>';
     }
     function logLine(e) {
@@ -47,10 +47,31 @@
       recs[c.rid] = x; dirty[c.rid] = 1; if (!dsince) dsince = Date.now();
       buildTree(); persist(); dropConflict(cid); toast('Версия возвращена'); scheduleSync(300);
     }
+    /* Снятие конфликта без связи: id уходит в очередь на устройстве и повторяется, когда связь появится.
+       Пока очередь не отправлена, конфликт помечен «ожидает отправки». Очередь хранится в localStorage, чтобы пережить перезагрузку */
+    var DKEY = 'korobki-dismiss';
+    function loadDismiss() {
+      try {
+        var a = JSON.parse(localStorage.getItem(DKEY) || '[]');
+        return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string' && x.length <= 40; }) : [];
+      } catch (e) { return []; }
+    }
+    function saveDismiss() { try { localStorage.setItem(DKEY, JSON.stringify(pendingDismiss)); } catch (e) {} }
+    var pendingDismiss = loadDismiss();
+    function sendDismiss() {
+      pendingDismiss.slice().forEach(function (cid) {
+        call('POST', '/api/korobki/conflicts/' + cid, { action: 'dismiss' }).then(function (r) {
+          if (!r.ok) return;   // сервер не принял: остаётся в очереди до следующей связи
+          pendingDismiss = pendingDismiss.filter(function (x) { return x !== cid; }); saveDismiss();
+          var lg = S.svc.log;
+          if (lg) { lg.conflicts = lg.conflicts.filter(function (x) { return x.id !== cid; }); nconf = lg.conflicts.length; }
+          render();
+        }).catch(function () {});
+      });
+    }
     function dropConflict(cid) {
-      var lg = S.svc.log;
-      if (lg) { lg.conflicts = lg.conflicts.filter(function (x) { return x.id !== cid; }); nconf = lg.conflicts.length; }
-      call('POST', '/api/korobki/conflicts/' + cid, { action: 'dismiss' }).catch(function () {});
+      if (pendingDismiss.indexOf(cid) < 0) { pendingDismiss.push(cid); saveDismiss(); }
+      sendDismiss();
       render();
     }
     function svcHtml(head) {
