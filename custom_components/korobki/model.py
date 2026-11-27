@@ -66,6 +66,23 @@ def clean(r: object) -> dict | None:
     }
 
 
+def reject_reason(r: object) -> str:
+    """Причина, по которой clean() отклонил запись. Нужна для журнала: видно, какая именно запись и почему."""
+    if not isinstance(r, dict):
+        return "не объект"
+    if not isinstance(r.get("id"), str) or not ID_RE.match(r["id"]):
+        return "неверный id"
+    typ = r.get("t")
+    if typ not in TYPES:
+        return "неизвестный тип"
+    u = r.get("u")
+    if isinstance(u, bool) or not isinstance(u, (int, float)) or not math.isfinite(u):
+        return "неверная метка времени"
+    if (typ == "home") != (r["id"] == "root") or (typ == "settings") != (r["id"] == "settings"):
+        return "служебная запись с чужим id"
+    return "не прошла проверку"
+
+
 def check_records(recs: object) -> list[dict]:
     """Строгая проверка набора записей (для резервной копии и восстановления). Ничего не меняет.
 
@@ -144,7 +161,7 @@ def apply_batch(d: dict, incoming: list, device: str, now: int) -> dict:
     recs = d["recs"]
     res: dict[str, Any] = {
         "sent": len(incoming), "accepted": 0, "same": 0, "ignored": 0, "rejected": 0, "clock": 0,
-        "conflicts": [], "fixes": [], "touched": set(), "changed": False, "stale": [], "usmax": 0,
+        "conflicts": [], "fixes": [], "touched": set(), "changed": False, "stale": [], "usmax": 0, "rej_list": [],
     }
 
     def bump() -> int:
@@ -153,10 +170,20 @@ def apply_batch(d: dict, incoming: list, device: str, now: int) -> dict:
             res["changed"] = True
         return d["rev"]
 
+    def reject(raw: object, why: str) -> None:
+        """Отклонённая запись: в журнал идут её имя и причина, не больше 50 штук за пачку."""
+        res["rejected"] += 1
+        if len(res["rej_list"]) < 50:
+            rid = raw.get("id") if isinstance(raw, dict) else None
+            nm = raw.get("n") if isinstance(raw, dict) else None
+            res["rej_list"].append({
+                "id": str(rid)[:40] if isinstance(rid, str) else "", "n": str(nm)[:40] if isinstance(nm, str) else "", "why": why,
+            })
+
     for raw in incoming:
         r = clean(raw)
         if r is None:
-            res["rejected"] += 1
+            reject(raw, reject_reason(raw))
             continue
         rid = r["id"]
         res["touched"].add(rid)
@@ -170,7 +197,7 @@ def apply_batch(d: dict, incoming: list, device: str, now: int) -> dict:
             res["clock"] += 1
         cur = recs.get(rid)
         if cur is None and len(recs) >= MAX_RECORDS:   # квота записей: новые сверх лимита отклоняем
-            res["rejected"] += 1
+            reject(raw, "лимит записей на сервере исчерпан")
             continue
         if cur is not None and same_content(cur, r):
             res["same"] += 1

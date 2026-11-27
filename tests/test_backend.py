@@ -577,4 +577,26 @@ async def main13():
     assert M.check_records({'x': 'junk'})[0]['id'] == 'x'
     print('PY13_OK хранилище: глубина, мусор, дубли')
 
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13());
+async def main14():
+    # задача 6: отклонённые записи — причина по каждой записи в журнале
+    import time as T
+    from korobki import model as M
+    now = int(T.time() * 1000)
+    d = {'rev': 1, 'recs': {}}
+    res = M.apply_batch(d, ['мусор', {'id': 'bad id!', 't': 'box', 'u': now, 'n': 'Чужая'}, {'id': 'okx', 't': 'nope', 'u': now, 'n': 'Тип'}], 'A', now)
+    whys = [(x['n'], x['why']) for x in res['rej_list']]
+    assert res['rejected'] == 3 and ('', 'не объект') in whys and ('Чужая', 'неверный id') in whys and ('Тип', 'неизвестный тип') in whys, whys
+    old = M.MAX_RECORDS; M.MAX_RECORDS = 0
+    try:
+        res2 = M.apply_batch({'rev': 1, 'recs': {}}, [{'id': 'q1', 't': 'box', 'u': now, 'br': None, 'n': 'Квота'}], 'A', now)
+        assert res2['rej_list'][0]['why'] == 'лимит записей на сервере исчерпан', res2['rej_list']
+    finally: M.MAX_RECORDS = old
+    Store.legacy = None
+    h = Hass(); assert await k.async_setup(h, {}) is True
+    sv = [v for v in h.http.views if type(v).__name__ == 'SyncView'][0]
+    await sv.post(Req({'since': 0, 'device': 'A', 'label': 'a', 'records': ['мусор', {'id': 'ok_1', 't': 'box', 'u': now, 'n': 'Ок', 'br': None}]}))
+    last = h.data['korobki']['data']['log'][-1]
+    assert last['rej'] == 1 and last['rejl'] and last['rejl'][0]['why'] == 'не объект', last
+    print('PY14_OK причины отклонённых записей')
+
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13()); asyncio.run(main14());

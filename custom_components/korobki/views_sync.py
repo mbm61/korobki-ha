@@ -78,6 +78,7 @@ class SyncView(HomeAssistantView):
                 "t": now, "dev": device[:8], "lb": label, "sent": res["sent"], "acc": res["accepted"],
                 "same": res["same"], "ign": res["ignored"], "rej": res["rejected"], "con": len(res["conflicts"]),
                 "fix": len(res["fixes"]), "clk": res["clock"], "pull": len(out), "rev": d["rev"],
+                "rejl": res["rej_list"][:20],   # причины по каждой отклонённой записи
             })
             del d["log"][:-LOG_LIMIT]
         if res["changed"] or interesting:

@@ -32,7 +32,12 @@
       if (e.ign) p.push('отклонено ' + e.ign);
       if (e.rej) p.push('негодных ' + e.rej);
       if (e.clk) p.push('часы устройства спешат');
-      return '<div class="logrow"><span class="hint">' + fmtT(e.t) + '</span> ' + esc(e.lb || e.dev || '?') + ': ' + esc(p.join(', ') || 'без изменений') + '</div>';
+      /* Причины по каждой отклонённой записи: имя, id и что не так (до 20 штук из журнала) */
+      var rl = Array.isArray(e.rejl) ? e.rejl : [], more = (e.rej || 0) - rl.length;
+      var rj = rl.map(function (x) {
+        return '<div class="hint">· ' + esc(x.n || '(без имени)') + (x.id ? ' · ' + esc(x.id) : '') + ': ' + esc(x.why || '') + '</div>';
+      }).join('') + (more > 0 ? '<div class="hint">и ещё ' + more + '</div>' : '');
+      return '<div class="logrow"><span class="hint">' + fmtT(e.t) + '</span> ' + esc(e.lb || e.dev || '?') + ': ' + esc(p.join(', ') || 'без изменений') + rj + '</div>';
     }
     function applyLost(cid) {
       var lg = S.svc.log, c = lg && lg.conflicts.filter(function (x) { return x.id === cid; })[0];
