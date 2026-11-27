@@ -12,12 +12,18 @@
       });
       return out.sort(function (a, b) { return b.u - a.u; });
     }
-    function trashKids(r) {
-      var k = 0;
+    /* Дети по родителю: один проход по всем записям вместо полного перебора на каждый элемент (раньше O(N²)) */
+    function childIndex() {
+      var idx = {};
+      Object.keys(recs).forEach(function (cid) { var p = recs[cid].p; (idx[p] = idx[p] || []).push(cid); });
+      return idx;
+    }
+    function trashKids(r, idx) {
+      var k = 0, ix = idx || childIndex();
       (function walk(id) {
-        Object.keys(recs).forEach(function (cid) {
+        (ix[id] || []).forEach(function (cid) {
           var c = recs[cid];
-          if (c.p === id && c.d && c.n && Math.abs(c.u - r.u) <= WIN) { k++; walk(cid); }
+          if (c.d && c.n && Math.abs(c.u - r.u) <= WIN) { k++; walk(cid); }
         });
       })(r.id);
       return k;
@@ -30,10 +36,11 @@
       while (par && par.d && par.n) { list.push(par); par = par.p && recs[par.p]; }
       if (!r.p || !recs[r.p] || (recs[r.p].d && !recs[r.p].n)) r.p = 'root';
       list.forEach(revive);
+      var ix = childIndex();   // revive меняет только d и u, родители не меняются: индекс остаётся верным
       (function walk(x) {
-        Object.keys(recs).forEach(function (cid) {
+        (ix[x] || []).forEach(function (cid) {
           var c = recs[cid];
-          if (c.p === x && c.d && c.n && Math.abs(c.u - base) <= WIN) { revive(c); walk(cid); }
+          if (c.d && c.n && Math.abs(c.u - base) <= WIN) { revive(c); walk(cid); }
         });
       })(id);
       revive(r);

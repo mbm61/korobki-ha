@@ -10,14 +10,26 @@
       var a = new Uint8Array(8); (window.crypto || window.msCrypto).getRandomValues(a);
       return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
     }
+    /* Blob-адреса фото занимают память. Порядок использования: самые давние отзываем, когда их больше URL_MAX.
+       Видимые фото перерисовкой каждый раз «освежаются», поэтому на экране они не отзываются */
+    var URL_LRU = [], URL_MAX = 300, URL_KEEP = 200;
+    function touchUrl(key) {
+      var i = URL_LRU.indexOf(key); if (i > -1) URL_LRU.splice(i, 1);
+      URL_LRU.push(key);
+      if (URL_LRU.length > URL_MAX) {
+        URL_LRU.splice(0, URL_LRU.length - URL_KEEP).forEach(function (k) {
+          if (URLS[k]) { URL.revokeObjectURL(URLS[k]); delete URLS[k]; }
+        });
+      }
+    }
     function photoUrl(id, full) {
       var key = id + (full ? 'f' : 't');
-      if (URLS[key]) return URLS[key];
+      if (URLS[key]) { touchUrl(key); return URLS[key]; }
       if (!PEND[key]) {
         PEND[key] = 1;
         dbGet('photos', id, function (rec) {
           var ab = rec && (full ? rec.full : rec.thumb);
-          if (ab) { URLS[key] = URL.createObjectURL(abToBlob(ab)); delete PEND[key]; later(); return; }
+          if (ab) { URLS[key] = URL.createObjectURL(abToBlob(ab)); touchUrl(key); delete PEND[key]; later(); return; }
           fetchPhoto(id, full, key);
         });
       }
@@ -43,7 +55,7 @@
       }).then(function (b) {
         return blobToAb(b).then(function (ab) {
           updPhoto(id, function (cur) { if (full) cur.full = ab; else cur.thumb = ab; });
-          URLS[key] = URL.createObjectURL(b); delete PEND[key]; later();
+          URLS[key] = URL.createObjectURL(b); touchUrl(key); delete PEND[key]; later();
         });
       }).catch(function (e) { PEND[key] = e && e.missing ? 3 : 2; });
     }
@@ -106,6 +118,7 @@
             var pid = newPhotoId();
             dbPut('photos', pid, { full: abs[0], thumb: abs[1], up: 0 });
             URLS[pid + 'f'] = URL.createObjectURL(full); URLS[pid + 't'] = URL.createObjectURL(thumb);
+            touchUrl(pid + 'f'); touchUrl(pid + 't');
             upq.push(pid); persist();
             resolve(pid);
           }).catch(function () { resolve(null); });

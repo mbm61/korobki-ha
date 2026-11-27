@@ -11,9 +11,9 @@ const server=http.createServer((req,res)=>{ const u=req.url.split('?')[0];
  res.setHeader('Access-Control-Allow-Origin','*'); res.setHeader('Access-Control-Allow-Headers','authorization,content-type'); res.setHeader('Access-Control-Allow-Methods','GET,POST,PUT,DELETE');
  if(req.method==='OPTIONS'){res.statusCode=204;res.end();return;}
  if(u==='/api/korobki/backup'){res.setHeader('content-type','application/json');res.end('{}');return;}
- if(u.startsWith('/api/')){ req.resume(); req.on('end',()=>{res.setHeader('content-type','application/json'); res.end(JSON.stringify({rev:9,head:9,more:false,rest:0,version:'0.10.5',records:recs.map(r=>({...r})),conflicts:[],nconf:0,fixes:0}));}); return;}
+ if(u.startsWith('/api/')){ req.resume(); req.on('end',()=>{res.setHeader('content-type','application/json'); res.end(JSON.stringify({rev:9,head:9,more:false,rest:0,version:'0.10.6',records:recs.map(r=>({...r})),conflicts:[],nconf:0,fixes:0}));}); return;}
  if(u==='/korobki_app/index.html'){res.setHeader('content-type','text/html');res.end(fs.readFileSync(D+'app/index.html'));return;}
- if(u==='/korobki_static/korobki-panel.js'){res.setHeader('content-type','text/javascript');res.end(fs.readFileSync(D+'frontend/korobki-panel.js','utf8').replace('__KOROBKI_VERSION__','0.10.5'));return;}
+ if(u==='/korobki_static/korobki-panel.js'){res.setHeader('content-type','text/javascript');res.end(fs.readFileSync(D+'frontend/korobki-panel.js','utf8').replace('__KOROBKI_VERSION__','0.10.6'));return;}
  res.statusCode=404;res.end();});
 (async()=>{ await new Promise(r=>server.listen(0,r)); const base='http://localhost:'+server.address().port+'/korobki_app/index.html';
  const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:440,height:956},hasTouch:true,isMobile:true});

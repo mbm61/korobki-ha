@@ -17,6 +17,7 @@ APP_FILES = {
     "manifest.json": "application/manifest+json",
     "icon-192.png": "image/png",
     "icon-512.png": "image/png",
+    "icon-512-maskable.png": "image/png",   # maskable: Android обрезает её по форме значка
     "apple-touch-icon.png": "image/png",
 }
 

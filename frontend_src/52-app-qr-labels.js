@@ -37,7 +37,18 @@
       }
       if (!m) { ctx.fillStyle = '#c62828'; ctx.font = '600 22px system-ui, sans-serif'; ctx.fillText('Адрес слишком длинный', tx, y + LH - 24); }
     }
+    /* Кэш готовых картинок: ключ — всё, что попадает на этикетку (адрес, тип, название, путь). Последние 12 картинок */
+    var LABEL_CACHE = {}, LABEL_KEYS = [];
+    function labelKey(n) { return linkFor(n.id) + '|' + n.t + '|' + n.n + '|' + namesTo(n.id).join('>'); }
     function labelImage(nodes) {
+      var key = nodes.map(labelKey).join('\n');
+      if (LABEL_CACHE[key]) return LABEL_CACHE[key];
+      var url = drawLabels(nodes);
+      LABEL_CACHE[key] = url; LABEL_KEYS.push(key);
+      if (LABEL_KEYS.length > 12) delete LABEL_CACHE[LABEL_KEYS.shift()];
+      return url;
+    }
+    function drawLabels(nodes) {
       var multi = nodes.length > 1, cols = multi ? 2 : 1, rows = Math.ceil(nodes.length / cols), g = multi ? 24 : 0;
       var c = document.createElement('canvas');
       c.width = cols * LW + (cols + 1) * g; c.height = rows * LH + (rows + 1) * g;

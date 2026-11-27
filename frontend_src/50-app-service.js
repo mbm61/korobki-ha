@@ -50,6 +50,7 @@
       }, Promise.resolve()).then(function () {
         if (withPh) data.photos = photos;
         expBlob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+        if (expBlob.size > IMPORT_MAX) toast('Копия больше 100 МБ: восстановить её через Сервис не получится. Сделайте копию без фото.');
         var d = new Date(), ds = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
         S.svc.exp = { name: 'korobki-' + ds + (withPh ? '-s-foto' : '') + '.json', size: expBlob.size, missing: ids.length - Object.keys(photos).length };
         S.svc.busy = ''; render();
@@ -138,7 +139,9 @@
       if (!rep.n && !Object.keys(rep.ok).length) rep.fatal = 'В файле нет ни одной подходящей записи';
       return rep;
     }
+    var IMPORT_MAX = 100 * 1024 * 1024;   // файл копии больше 100 МБ в память не читаем: браузер может не справиться
     function readImport(file) {
+      if (file && file.size > IMPORT_MAX) { impData = null; S.svc.imp = { fatal: 'Файл больше 100 МБ: такую копию в приложении не открыть.' }; render(); return; }
       var fr = new FileReader();
       fr.onload = function () {
         try {

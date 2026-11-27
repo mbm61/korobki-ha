@@ -952,14 +952,26 @@
       var a = new Uint8Array(8); (window.crypto || window.msCrypto).getRandomValues(a);
       return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
     }
+    /* Blob-адреса фото занимают память. Порядок использования: самые давние отзываем, когда их больше URL_MAX.
+       Видимые фото перерисовкой каждый раз «освежаются», поэтому на экране они не отзываются */
+    var URL_LRU = [], URL_MAX = 300, URL_KEEP = 200;
+    function touchUrl(key) {
+      var i = URL_LRU.indexOf(key); if (i > -1) URL_LRU.splice(i, 1);
+      URL_LRU.push(key);
+      if (URL_LRU.length > URL_MAX) {
+        URL_LRU.splice(0, URL_LRU.length - URL_KEEP).forEach(function (k) {
+          if (URLS[k]) { URL.revokeObjectURL(URLS[k]); delete URLS[k]; }
+        });
+      }
+    }
     function photoUrl(id, full) {
       var key = id + (full ? 'f' : 't');
-      if (URLS[key]) return URLS[key];
+      if (URLS[key]) { touchUrl(key); return URLS[key]; }
       if (!PEND[key]) {
         PEND[key] = 1;
         dbGet('photos', id, function (rec) {
           var ab = rec && (full ? rec.full : rec.thumb);
-          if (ab) { URLS[key] = URL.createObjectURL(abToBlob(ab)); delete PEND[key]; later(); return; }
+          if (ab) { URLS[key] = URL.createObjectURL(abToBlob(ab)); touchUrl(key); delete PEND[key]; later(); return; }
           fetchPhoto(id, full, key);
         });
       }
@@ -985,7 +997,7 @@
       }).then(function (b) {
         return blobToAb(b).then(function (ab) {
           updPhoto(id, function (cur) { if (full) cur.full = ab; else cur.thumb = ab; });
-          URLS[key] = URL.createObjectURL(b); delete PEND[key]; later();
+          URLS[key] = URL.createObjectURL(b); touchUrl(key); delete PEND[key]; later();
         });
       }).catch(function (e) { PEND[key] = e && e.missing ? 3 : 2; });
     }
@@ -1048,6 +1060,7 @@
             var pid = newPhotoId();
             dbPut('photos', pid, { full: abs[0], thumb: abs[1], up: 0 });
             URLS[pid + 'f'] = URL.createObjectURL(full); URLS[pid + 't'] = URL.createObjectURL(thumb);
+            touchUrl(pid + 'f'); touchUrl(pid + 't');
             upq.push(pid); persist();
             resolve(pid);
           }).catch(function () { resolve(null); });
@@ -1076,12 +1089,18 @@
       });
       return out.sort(function (a, b) { return b.u - a.u; });
     }
-    function trashKids(r) {
-      var k = 0;
+    /* Дети по родителю: один проход по всем записям вместо полного перебора на каждый элемент (раньше O(N²)) */
+    function childIndex() {
+      var idx = {};
+      Object.keys(recs).forEach(function (cid) { var p = recs[cid].p; (idx[p] = idx[p] || []).push(cid); });
+      return idx;
+    }
+    function trashKids(r, idx) {
+      var k = 0, ix = idx || childIndex();
       (function walk(id) {
-        Object.keys(recs).forEach(function (cid) {
+        (ix[id] || []).forEach(function (cid) {
           var c = recs[cid];
-          if (c.p === id && c.d && c.n && Math.abs(c.u - r.u) <= WIN) { k++; walk(cid); }
+          if (c.d && c.n && Math.abs(c.u - r.u) <= WIN) { k++; walk(cid); }
         });
       })(r.id);
       return k;
@@ -1094,10 +1113,11 @@
       while (par && par.d && par.n) { list.push(par); par = par.p && recs[par.p]; }
       if (!r.p || !recs[r.p] || (recs[r.p].d && !recs[r.p].n)) r.p = 'root';
       list.forEach(revive);
+      var ix = childIndex();   // revive меняет только d и u, родители не меняются: индекс остаётся верным
       (function walk(x) {
-        Object.keys(recs).forEach(function (cid) {
+        (ix[x] || []).forEach(function (cid) {
           var c = recs[cid];
-          if (c.p === x && c.d && c.n && Math.abs(c.u - base) <= WIN) { revive(c); walk(cid); }
+          if (c.d && c.n && Math.abs(c.u - base) <= WIN) { revive(c); walk(cid); }
         });
       })(id);
       revive(r);
@@ -1200,9 +1220,10 @@
       var h = '<div class="head"><h1>Корзина</h1><div class="stat">' + (list.length ? 'Удалённое хранится 30 дней' : 'Пусто') + '</div></div>';
       if (!list.length) return h + '<div class="empty">Удалённые места, коробки и вещи появятся здесь. Их можно вернуть вместе с содержимым.</div>';
       h += '<div class="bar" style="--a:' + esc(DEF) + '"><button class="btn danger' + (S.conf === 'emptytrash' ? ' ask' : '') + '" data-emptytrash>' + (S.conf === 'emptytrash' ? 'Точно очистить? Фото тоже удалятся' : 'Очистить корзину') + '</button></div>';
+      var ix = childIndex();   // один индекс на всю страницу
       return h + '<div class="list">' + list.map(function (r) {
-        var kids = trashKids(r), left = Math.max(1, Math.ceil((TRASH_MS - (Date.now() - r.u)) / 86400000));
-        return '<div class="card" style="--a:' + (r.c || DEF) + ';cursor:default"><div class="tile">' + svg(r.t) + '</div>' +
+        var kids = trashKids(r, ix), left = Math.max(1, Math.ceil((TRASH_MS - (Date.now() - r.u)) / 86400000));
+        return '<div class="card" style="--a:' + esc(r.c || DEF) + ';cursor:default"><div class="tile">' + svg(r.t) + '</div>' +
           '<div class="t"><div class="name">' + esc(r.n) + '</div><div class="sub">' + KIND[r.t] + (kids ? ' · внутри записей: ' + kids : '') + ' · осталось дн.: ' + left + '</div></div>' +
           '<button class="btn primary" data-restore="' + esc(r.id) + '">Вернуть</button></div>';
       }).join('') + '</div>';
@@ -1260,6 +1281,7 @@
       }, Promise.resolve()).then(function () {
         if (withPh) data.photos = photos;
         expBlob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+        if (expBlob.size > IMPORT_MAX) toast('Копия больше 100 МБ: восстановить её через Сервис не получится. Сделайте копию без фото.');
         var d = new Date(), ds = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
         S.svc.exp = { name: 'korobki-' + ds + (withPh ? '-s-foto' : '') + '.json', size: expBlob.size, missing: ids.length - Object.keys(photos).length };
         S.svc.busy = ''; render();
@@ -1348,7 +1370,9 @@
       if (!rep.n && !Object.keys(rep.ok).length) rep.fatal = 'В файле нет ни одной подходящей записи';
       return rep;
     }
+    var IMPORT_MAX = 100 * 1024 * 1024;   // файл копии больше 100 МБ в память не читаем: браузер может не справиться
     function readImport(file) {
+      if (file && file.size > IMPORT_MAX) { impData = null; S.svc.imp = { fatal: 'Файл больше 100 МБ: такую копию в приложении не открыть.' }; render(); return; }
       var fr = new FileReader();
       fr.onload = function () {
         try {
@@ -1598,7 +1622,18 @@
       }
       if (!m) { ctx.fillStyle = '#c62828'; ctx.font = '600 22px system-ui, sans-serif'; ctx.fillText('Адрес слишком длинный', tx, y + LH - 24); }
     }
+    /* Кэш готовых картинок: ключ — всё, что попадает на этикетку (адрес, тип, название, путь). Последние 12 картинок */
+    var LABEL_CACHE = {}, LABEL_KEYS = [];
+    function labelKey(n) { return linkFor(n.id) + '|' + n.t + '|' + n.n + '|' + namesTo(n.id).join('>'); }
     function labelImage(nodes) {
+      var key = nodes.map(labelKey).join('\n');
+      if (LABEL_CACHE[key]) return LABEL_CACHE[key];
+      var url = drawLabels(nodes);
+      LABEL_CACHE[key] = url; LABEL_KEYS.push(key);
+      if (LABEL_KEYS.length > 12) delete LABEL_CACHE[LABEL_KEYS.shift()];
+      return url;
+    }
+    function drawLabels(nodes) {
       var multi = nodes.length > 1, cols = multi ? 2 : 1, rows = Math.ceil(nodes.length / cols), g = multi ? 24 : 0;
       var c = document.createElement('canvas');
       c.width = cols * LW + (cols + 1) * g; c.height = rows * LH + (rows + 1) * g;

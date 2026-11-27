@@ -4,7 +4,7 @@
 var VERSION = '__KOROBKI_VERSION__';
 var CACHE = 'korobki-app-' + VERSION;
 var WAIT_MS = 3000; /* сколько ждать сеть, прежде чем открыть копию из кэша (медленная связь) */
-var SHELL = ['/korobki_app/', '/korobki_app/index.html', '/korobki_app/manifest.json', '/korobki_app/apple-touch-icon.png', '/korobki_static/korobki-panel.js'];
+var SHELL = ['/korobki_app/', '/korobki_app/index.html', '/korobki_app/manifest.json', '/korobki_app/apple-touch-icon.png', '/korobki_app/icon-512-maskable.png', '/korobki_static/korobki-panel.js'];
 
 function isShell(p) { return p === '/korobki_app/' || p === '/korobki_app' || p === '/korobki_app/index.html' || p === '/korobki_static/korobki-panel.js'; }
 
