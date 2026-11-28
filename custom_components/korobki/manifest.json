@@ -1,9 +1,10 @@
 {
   "domain": "korobki",
   "name": "Коробки",
-  "version": "0.11.0",
-  "documentation": "https://github.com/mbm61/korobki-ha",
-  "issue_tracker": "https://github.com/mbm61/korobki-ha/issues",
+  "after_dependencies": [
+    "conversation",
+    "persistent_notification"
+  ],
   "codeowners": [
     "@mbm61"
   ],
@@ -13,10 +14,9 @@
     "frontend",
     "panel_custom"
   ],
-  "after_dependencies": [
-    "conversation",
-    "persistent_notification"
-  ],
+  "documentation": "https://github.com/mbm61/korobki-ha",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/mbm61/korobki-ha/issues",
   "requirements": [],
-  "iot_class": "local_push"
+  "version": "0.11.0"
 }
