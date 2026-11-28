@@ -9,7 +9,7 @@
     '.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }',
     '.wrap { max-width: 560px; margin: 0 auto; padding: 0 16px env(safe-area-inset-bottom, 0px); }',
     '.peer { position: fixed; top: 0; bottom: 0; left: -100%; width: 100%; overflow: hidden; pointer-events: none; background: var(--bg); z-index: 1; }',
-    '.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-block: calc(18px + env(safe-area-inset-top, 0px)) 6px; }',
+    '.top { padding-block: calc(18px + env(safe-area-inset-top, 0px)) 6px; }',   /* шапка не липкая и без фона, как в «Климате»: полосы сверху нет */
     '.toprow { display: flex; align-items: center; gap: 4px; min-height: 34px; }',
     '.top .srow { gap: 8px; }',
     '.top .menu { height: 34px; }',
@@ -217,7 +217,7 @@
     '  --kb-grad: linear-gradient(170deg, color-mix(in srgb, #5b8cff 16%, var(--bg)), color-mix(in srgb, #b06bff 13%, var(--bg)) 55%, color-mix(in srgb, #ff8fb1 14%, var(--bg)));',
     '  background: var(--kb-bg, var(--kb-grad)); background-attachment: fixed; }',
     '.search svg { z-index: 1; }',
-    '.top { margin-inline: -16px; padding-inline: 16px; background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 88%, transparent) 72%, transparent); }',
+    '.top { margin-inline: -16px; padding-inline: 16px; }',
     'h1 { font: 800 clamp(28px, 8.6vw, 34px)/1.1 var(--f); letter-spacing: -0.03em; }',
     '.stat { font-size: 14px; }',
     '.search input { height: 48px; border-radius: 24px; background: var(--glass); border: 1px solid var(--edge); box-shadow: var(--shadow), inset 0 1px 0 var(--hi); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); }',
