@@ -1,0 +1,14 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Коробки",
+        "description": "Добавить интеграцию «Коробки»? Настроек не нужно: записи хранятся в Home Assistant, фото в папке korobki_photos."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Коробки уже добавлены. Вторая копия не нужна.",
+      "already_configured": "Коробки уже настроены."
+    }
+  }
+}

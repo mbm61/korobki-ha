@@ -8,6 +8,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
+from .state import require_loaded
 from .const import DOMAIN, EVENT_UPDATED, LOG_LIMIT, ID_RE, LABEL_BAD_RE, MAX_DEVICES, MAX_RECORDS_PER_SYNC, PULL_LIMIT
 from .model import apply_batch
 
@@ -28,6 +29,7 @@ class SyncView(HomeAssistantView):
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
 
+    @require_loaded
     async def post(self, request: web.Request) -> web.Response:
         try:
             body = await request.json()
@@ -103,6 +105,7 @@ class LogView(HomeAssistantView):
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
 
+    @require_loaded
     async def get(self, request: web.Request) -> web.Response:
         d = self._hass.data[DOMAIN]["data"]
         return self.json({
@@ -122,6 +125,7 @@ class ConflictView(HomeAssistantView):
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
 
+    @require_loaded
     async def post(self, request: web.Request, cid: str) -> web.Response:
         st = self._hass.data[DOMAIN]
         d = st["data"]

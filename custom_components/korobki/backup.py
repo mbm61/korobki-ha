@@ -22,6 +22,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.event import async_track_time_interval
 
+from .state import require_loaded
 from .const import ACTION_COOLDOWN_S, BACKUP_DIR, BACKUP_HOURS, BACKUP_KEEP, DOMAIN, PHOTO_ID_RE
 from .gc import used_photos
 from .model import check_records
@@ -224,8 +225,9 @@ async def run_backup(hass: HomeAssistant, reason: str = "schedule") -> dict:
     return status
 
 
-async def async_setup_backup(hass: HomeAssistant) -> None:
-    """Копия при запуске (если последней нет или она старше срока) и далее по расписанию."""
+async def async_setup_backup(hass: HomeAssistant):
+    """Копия при запуске (если последней нет или она старше срока) и далее по расписанию.
+    Возвращает функцию, которая останавливает расписание."""
     folder = Path(hass.config.path(BACKUP_DIR))
     st = hass.data[DOMAIN]
     back = await hass.async_add_executor_job(restore_photos, st["photo_dir"], folder / PHOTO_SUB, used_photos(st["data"]["recs"]))
@@ -241,7 +243,7 @@ async def async_setup_backup(hass: HomeAssistant) -> None:
 
     if not last or time.time() * 1000 - last > BACKUP_HOURS * 3600 * 1000:
         await _tick()
-    async_track_time_interval(hass, _tick, timedelta(hours=BACKUP_HOURS))
+    return async_track_time_interval(hass, _tick, timedelta(hours=BACKUP_HOURS))
 
 
 class BackupView(HomeAssistantView):
@@ -256,6 +258,7 @@ class BackupView(HomeAssistantView):
         self._hass = hass
         self._last = float("-inf")   # первый запрос проходит всегда, даже если с запуска прошло меньше минуты
 
+    @require_loaded
     async def get(self, request: web.Request) -> web.Response:
         folder = Path(self._hass.config.path(BACKUP_DIR))
         files = await self._hass.async_add_executor_job(_list, folder)
@@ -264,6 +267,7 @@ class BackupView(HomeAssistantView):
             "keep": BACKUP_KEEP, "hours": BACKUP_HOURS, "dir": f"/config/{BACKUP_DIR}",
         })
 
+    @require_loaded
     async def post(self, request: web.Request) -> web.Response:
         if time.monotonic() - self._last < ACTION_COOLDOWN_S:   # не чаще раза в минуту
             return self.json_message("Слишком часто. Подождите минуту.", 429)

@@ -34,7 +34,23 @@ class _Intent:
     def create_response(self): return _Resp()
 registered=[]
 intent_mod = mod('homeassistant.helpers.intent', IntentHandler=IntentHandler, Intent=_Intent, IntentResponse=_Resp, async_register=lambda hass, h: registered.append(h))
-mod('homeassistant.helpers.event', async_track_time_interval=lambda hass, f, iv: None)
+timers = []   # активные расписания: отмена снимает их (проверяет тест выгрузки)
+def _track(hass, f, iv):
+    timers.append(f)
+    return lambda: timers.remove(f) if f in timers else None
+mod('homeassistant.helpers.event', async_track_time_interval=_track)
+panel_removed = []
+fe = mod('homeassistant.components.frontend', async_remove_panel=lambda hass, url, warn_if_unknown=True: panel_removed.append(url))
+sys.modules['homeassistant.components'].frontend = fe
+class _ConfigFlow:
+    entries = []   # имитация _async_current_entries: записи, уже созданные в этом тесте
+    def __init_subclass__(cls, domain=None, **kw): cls.domain = domain
+    def _async_current_entries(self): return list(_ConfigFlow.entries)
+    def async_create_entry(self, title, data): return {'type': 'create_entry', 'title': title, 'data': data}
+    def async_abort(self, reason): return {'type': 'abort', 'reason': reason}
+    def async_show_form(self, step_id, **kw): return {'type': 'form', 'step_id': step_id}
+ce = mod('homeassistant.config_entries', ConfigFlow=_ConfigFlow, SOURCE_IMPORT='import', SOURCE_USER='user')
+sys.modules['homeassistant'].config_entries = ce
 notes = []
 pn = mod('homeassistant.components.persistent_notification', async_create=lambda hass, msg, title=None, notification_id=None: notes.append(('create', notification_id, msg)), async_dismiss=lambda hass, nid: notes.append(('dismiss', nid)))
 sys.modules['homeassistant.components'].persistent_notification = pn
@@ -65,8 +81,13 @@ class Http:
     async def async_register_static_paths(self, l): self.static += l
 class Hass:
     def __init__(self):
-        self.data={}; self.bus=Bus(); self.http=Http(); self.services=types.SimpleNamespace(async_register=lambda *a, **kw: svc.update({a[1]: a[2]}))
+        self.data={}; self.bus=Bus(); self.http=Http(); self.tasks=[]; self.inits=[]
+        self.services=types.SimpleNamespace(async_register=lambda *a, **kw: svc.update({a[1]: a[2]}),
+            async_remove=lambda d, n: svc.pop(n, None), has_service=lambda d, n: False)
+        async def _init(domain, context=None, data=None): self.inits.append((domain, context, data)); return {}
+        self.config_entries=types.SimpleNamespace(flow=types.SimpleNamespace(async_init=_init))
         self.config=types.SimpleNamespace(path=lambda *p: str(tmp.joinpath(*p)))
+    def async_create_task(self, coro): self.tasks.append(coro); return coro
     async def async_add_executor_job(self, f, *a): return f(*a)
 spec = importlib.util.spec_from_file_location('korobki', ROOT+'/custom_components/korobki/__init__.py', submodule_search_locations=[ROOT+'/custom_components/korobki'])
 k = importlib.util.module_from_spec(spec); sys.modules['korobki']=k; spec.loader.exec_module(k)
@@ -74,16 +95,29 @@ V = sys.modules['korobki.voice']; G = sys.modules['korobki.gc']; M = sys.modules
 class Req:
     def __init__(self, body): self._b=body
     async def json(self): return self._b
+class FakeEntry:
+    """Запись интеграции для тестов: собирает колбэки выгрузки, как ConfigEntry.async_on_unload."""
+    def __init__(self): self.cbs=[]
+    def async_on_unload(self, cb): self.cbs.append(cb)
+async def setup(h):
+    """Настройка записи (как в Home Assistant после создания записи). Возвращает запись."""
+    e = FakeEntry(); assert await k.async_setup_entry(h, e) is True; return e
+async def teardown(h, e):
+    """Выгрузка записи: сначала async_unload_entry, потом колбэки выгрузки."""
+    assert await k.async_unload_entry(h, e) is True
+    for cb in e.cbs:
+        r = cb()
+        if asyncio.iscoroutine(r): await r
 Store.legacy={'rev':5,'root':{'id':'root','t':'home','n':'Мой дом','ch':[{'id':'p1','t':'place','n':'Кладовка','ph':[],'ch':[{'id':'b1','t':'box','n':'Инстр','ph':['0123456789abcdef'],'ch':[{'id':'i1','t':'item','n':'Молоток','q':2,'tg':['c1'],'note':'н','ph':[]}]}]}]},'settings':{'qr':'web','base':'x','cats':[{'id':'c1','n':'Инструмент','c':'#f00'}]}}
 async def main():
-    h = Hass(); assert await k.async_setup(h, {}) is True
-    assert panel['module_url'].endswith('?v=0.10.6'), panel['module_url']
+    h = Hass(); assert await setup(h)
+    assert panel['module_url'].endswith('?v=0.11.0'), panel['module_url']
     d=h.data['korobki']['data']; R=d['recs']
     assert R['root']['n']=='Мой дом' and R['i1']['p']=='b1' and R['i1']['q']==2 and R['i1']['tg']==['c1'] and R['c1']['t']=='cat' and R['settings']['qr']=='web', R
     sv=[v for v in h.http.views if isinstance(v,k.SyncView)][0]
     import time as _t0; now=int(_t0.time()*1000)-60000
     def rec(i,u,n='x',d=False,t='item',p='b1'): return {'id':i,'p':p,'t':t,'n':n,'u':u,'d':d,'q':1}
-    st,code,out=await sv.post(Req({'since':0,'records':[]})); assert out['version']=='0.10.6' and len(out['records'])==len(R)
+    st,code,out=await sv.post(Req({'since':0,'records':[]})); assert out['version']=='0.11.0' and len(out['records'])==len(R)
     rev=out['rev']
     # новая запись принимается, возвращается эхом
     st,_,o=await sv.post(Req({'since':rev,'records':[rec('n1',now,'Новая')]})); assert [r['id'] for r in o['records']]==['n1'] and o['rev']==rev+1
@@ -108,7 +142,7 @@ async def main():
     assert (await av.get(None,'../__init__.py'))[1]==404 and (await av.get(None,'secret.txt'))[1]==404
     jv=[v for v in h.http.views if type(v).__name__=='PanelJsView'][0]
     body=(await jv.get(None)).body.decode()
-    assert '__KOROBKI_VERSION__' not in body and "var VERSION = '0.10.6';" in body, body[:300]
+    assert '__KOROBKI_VERSION__' not in body and "var VERSION = '0.11.0';" in body, body[:300]
     # поиск «где лежит»
     import os, time as _t
     R=h.data['korobki']['data']['recs']
@@ -135,12 +169,12 @@ async def main():
     cv_=[v for v in h.http.views if type(v).__name__=='CleanupView'][0]
     _,_,cx=await cv_.post(None); assert cx['removed']==2, cx
     assert not (pd/'aaaaaaaaaaaaaaaa.jpg').exists() and (pd/'0123456789abcdef.jpg').exists() and (pd/'bbbbbbbbbbbbbbbb.jpg').exists()
-    print('PY_OK 0.10.6 recs', len(h.data['korobki']['data']['recs']))
+    print('PY_OK 0.11.0 recs', len(h.data['korobki']['data']['recs']))
 
 async def main2():
     import time as T
     Store.legacy=None
-    h=Hass(); assert await k.async_setup(h,{}) is True
+    h=Hass(); assert await setup(h)
     sv=[v for v in h.http.views if type(v).__name__=='SyncView'][0]
     lv=[v for v in h.http.views if type(v).__name__=='LogView'][0]
     cvw=[v for v in h.http.views if type(v).__name__=='ConflictView'][0]
@@ -206,7 +240,7 @@ async def main2():
 async def main3():
     import time as T, hashlib, os, stat
     Store.legacy=None
-    h=Hass(); assert await k.async_setup(h,{}) is True
+    h=Hass(); assert await setup(h)
     sv=[v for v in h.http.views if type(v).__name__=='SyncView'][0]
     d=h.data['korobki']['data']; now=int(T.time()*1000)
     # пакетная синхронизация: сервер принимает не более MAX за запрос и говорит, сколько осталось
@@ -255,7 +289,7 @@ async def main4():
     # п.1 безопасность: строгие id, цвет, родитель, категории, устройство, адрес; чистка при запуске
     import time as T
     Store.legacy=None
-    h=Hass(); assert await k.async_setup(h,{}) is True
+    h=Hass(); assert await setup(h)
     sv=[v for v in h.http.views if type(v).__name__=='SyncView'][0]
     d=h.data['korobki']['data']; now=int(T.time()*1000)
     BAD=['a"><img src=x onerror=alert(1)>','a b','привет','x'*65,"a'b",'a;b','',' ']
@@ -281,7 +315,7 @@ async def main4():
     Store.legacy={'rev':5,'recs':{'root':{'id':'root','t':'home','p':None,'n':'Дом','u':1,'d':False,'r':1,'c':None,'tg':[],'ph':[],'note':'','o':0,'qr':'','base':'','dv':'','q':None},
         'ev"il':{'id':'ev"il','t':'place','p':'root','n':'x','u':1,'d':False,'r':2,'c':None,'tg':[],'ph':[],'note':'','o':0,'qr':'','base':'','dv':'','q':None},
         'good':{'id':'good','t':'place','p':'root','n':'ok','u':1,'d':False,'r':3,'c':'url(javascript:1)','tg':['"><x'],'ph':[],'note':'','o':0,'qr':'','base':'','dv':'','q':None}}}
-    h2=Hass(); assert await k.async_setup(h2,{}) is True
+    h2=Hass(); assert await setup(h2)
     d2=h2.data['korobki']['data']
     assert 'ev"il' not in d2['recs'] and d2['recs']['good']['c'] is None and d2['recs']['good']['tg']==[], d2['recs']
     print('PY4_OK xss')
@@ -289,7 +323,7 @@ async def main5():
     # п.4 уборка фото: в поток-исполнитель уходит неизменяемый снимок, а не живые записи
     import time as T, os
     Store.legacy=None
-    h=Hass(); assert await k.async_setup(h,{}) is True
+    h=Hass(); assert await setup(h)
     st=h.data['korobki']; d=st['data']; pd=st['photo_dir']; now=int(T.time()*1000)
     d['recs']['p1']={'id':'p1','t':'item','p':None,'n':'x','u':now,'d':False,'r':1,'ph':['aaaaaaaaaaaaaaaa'],'tg':[],'c':None,'note':'','o':0,'qr':'','base':'','dv':'','q':None}
     for pid in ('aaaaaaaaaaaaaaaa','bbbbbbbbbbbbbbbb'):
@@ -322,7 +356,7 @@ async def main6():
     # п.5 id устройства ставит сервер, dv из записи игнорируется
     import time as T
     Store.legacy=None
-    h=Hass(); assert await k.async_setup(h,{}) is True
+    h=Hass(); assert await setup(h)
     sv=[v for v in h.http.views if type(v).__name__=='SyncView'][0]
     d=h.data['korobki']['data']; now=int(T.time()*1000)
     root={'id':'root','t':'home','p':None,'n':'Дом','u':now}
@@ -342,7 +376,7 @@ async def main7():
     # п.6 счётчик правок: повтор запроса идемпотентен, откат счётчика не теряет правку, сервер сообщает ushi
     import time as T
     Store.legacy=None
-    h=Hass(); assert await k.async_setup(h,{}) is True
+    h=Hass(); assert await setup(h)
     sv=[v for v in h.http.views if type(v).__name__=='SyncView'][0]
     d=h.data['korobki']['data']; now=int(T.time()*1000)
     root={'id':'root','t':'home','p':None,'n':'Дом','u':now}
@@ -378,7 +412,7 @@ async def main8():
     CN=sys.modules['korobki.const']; B=sys.modules['korobki.backup']; Mo=sys.modules['korobki.model']
     folder=pathlib.Path(tmp)/CN.BACKUP_DIR; shutil.rmtree(folder, ignore_errors=True)
     Store.legacy=None
-    h=Hass(); assert await k.async_setup(h,{}) is True
+    h=Hass(); assert await setup(h)
     st=h.data['korobki']; d=st['data']; pd=st['photo_dir']; now=int(T.time()*1000)
     for f in pd.glob('*.jpg'): f.unlink()
     shutil.rmtree(folder, ignore_errors=True)
@@ -516,7 +550,7 @@ async def main11():
     assert G.purge_tombstones(d, now) == 0 and d['rev'] == 6, 'повторная уборка ничего не меняет'
     # ответ синхронизации: флаг resync только у того, кто не был на связи во время уборки
     Store.legacy = None
-    h = Hass(); assert await k.async_setup(h, {}) is True
+    h = Hass(); assert await setup(h)
     sv = [v for v in h.http.views if type(v).__name__ == 'SyncView'][0]
     st = h.data['korobki']; dd = st['data']
     await sv.post(Req({'since': 0, 'device': 'A', 'label': 'a', 'records': []}))
@@ -592,7 +626,7 @@ async def main14():
         assert res2['rej_list'][0]['why'] == 'лимит записей на сервере исчерпан', res2['rej_list']
     finally: M.MAX_RECORDS = old
     Store.legacy = None
-    h = Hass(); assert await k.async_setup(h, {}) is True
+    h = Hass(); assert await setup(h)
     sv = [v for v in h.http.views if type(v).__name__ == 'SyncView'][0]
     await sv.post(Req({'since': 0, 'device': 'A', 'label': 'a', 'records': ['мусор', {'id': 'ok_1', 't': 'box', 'u': now, 'n': 'Ок', 'br': None}]}))
     last = h.data['korobki']['data']['log'][-1]
@@ -666,4 +700,54 @@ async def main18():
     assert '<noscript>' in html, 'текст без JavaScript'
     print('PY18_OK этикетки, корзина, blob-адреса, импорт, PWA')
 
-asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13()); asyncio.run(main14()); asyncio.run(main15()); asyncio.run(main16()); asyncio.run(main17()); asyncio.run(main18());
+async def main19():
+    # 0.11.0: настройка через интерфейс — создание, один экземпляр, импорт из YAML, выгрузка, повторная настройка
+    import importlib
+    cf = importlib.import_module('korobki.config_flow')
+    CF = sys.modules['homeassistant.config_entries'].ConfigFlow
+    CF.entries.clear(); timers.clear(); panel_removed.clear(); svc.pop('find', None)
+    # 1. шаг user без полей: форма, затем создание записи
+    h = Hass(); flow = cf.KorobkiConfigFlow(); flow.hass = h
+    r = await flow.async_step_user(None); assert r == {'type': 'form', 'step_id': 'user'}, r
+    r = await flow.async_step_user({}); assert r['type'] == 'create_entry' and r['data'] == {}, r
+    # 2. вторая запись через интерфейс отклоняется (single instance)
+    CF.entries.append(object())
+    r = await cf.KorobkiConfigFlow().async_step_user({}); assert r == {'type': 'abort', 'reason': 'single_instance_allowed'}, r
+    r = await cf.KorobkiConfigFlow().async_step_import({}); assert r == {'type': 'abort', 'reason': 'already_configured'}, r
+    CF.entries.clear()
+    print('CF_OK создание записи, один экземпляр (abort)')
+    # 3. YAML: async_setup передаёт импорт в поток настройки, импорт создаёт запись и уведомляет
+    h2 = Hass(); assert await k.async_setup(h2, {'korobki': None}) is True
+    assert len(h2.tasks) == 1; await h2.tasks[0]
+    assert h2.inits == [('korobki', {'source': 'import'}, {})], h2.inits
+    flow2 = cf.KorobkiConfigFlow(); flow2.hass = h2
+    r = await flow2.async_step_import({}); assert r['type'] == 'create_entry' and r['data'] == {'imported': True}, r
+    assert any(n[1] == 'korobki_yaml_deprecated' for n in notes), notes
+    # без строки korobki: в YAML ничего не импортируется
+    h4 = Hass(); assert await k.async_setup(h4, {}) is True and h4.tasks == []
+    print('IMPORT_OK YAML → поток настройки, уведомление, без YAML — ничего')
+    # 4. запись настроена: панель, views, расписания, служба
+    h3 = Hass(); e = await setup(h3)
+    assert 'korobki' in h3.data and k.PANEL_URL_PATH in str(panel), panel
+    assert len(h3.http.views) == 11, len(h3.http.views)
+    assert len(timers) == 2, timers
+    assert 'find' in svc
+    # 5. выгрузка: состояние убрано, панель и расписания сняты, фото на диске остаются
+    pd = pathlib.Path(h3.config.path('korobki_photos')); (pd / 'bbbbbbbbbbbbbbbb.jpg').write_bytes(b'\xff\xd8\xffx')
+    await teardown(h3, e)
+    assert 'korobki' not in h3.data
+    assert k.PANEL_URL_PATH in panel_removed, panel_removed
+    assert timers == [], timers
+    assert 'find' not in svc
+    assert (pd / 'bbbbbbbbbbbbbbbb.jpg').exists(), 'фото на диске не удаляются'
+    # 6. во время выгрузки HTTP отвечает 503, а не падает
+    sv = [v for v in h3.http.views if type(v).__name__ == 'SyncView'][0]
+    res = await sv.post(Req({'since': 0, 'records': []})); assert res[1] == 503, res
+    # 7. повторная настройка: views не регистрируются второй раз, API снова работает
+    e2 = await setup(h3)
+    assert len(h3.http.views) == 11, 'views не дублируются'
+    res = await sv.post(Req({'since': 0, 'records': []})); assert res[1] == 200, res
+    await teardown(h3, e2)
+    print('ENTRY_OK выгрузка снимает панель и расписания, 503, повторная настройка, файлы целы')
+
+asyncio.run(main()); asyncio.run(main2()); asyncio.run(main10()); asyncio.run(main3()); asyncio.run(main4()); asyncio.run(main5()); asyncio.run(main6()); asyncio.run(main7()); asyncio.run(main8()); asyncio.run(main9()); asyncio.run(main11()); asyncio.run(main12()); asyncio.run(main13()); asyncio.run(main14()); asyncio.run(main15()); asyncio.run(main16()); asyncio.run(main17()); asyncio.run(main18()); asyncio.run(main19());

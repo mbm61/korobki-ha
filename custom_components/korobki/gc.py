@@ -11,6 +11,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.event import async_track_time_interval
 
+from .state import require_loaded
 from .const import ACTION_COOLDOWN_S, DOMAIN, LOG_LIMIT, ORPHAN_AUTO_AGE, ORPHAN_MANUAL_AGE, TOMB_KEEP_MS, TRASH_MS
 
 
@@ -104,14 +105,14 @@ async def run_gc(hass: HomeAssistant, min_age: float) -> dict:
     return await hass.async_add_executor_job(photo_stats, st["photo_dir"], used_photos(d["recs"]), min_age, True)
 
 
-async def async_setup_gc(hass: HomeAssistant) -> None:
-    """Уборка при запуске и раз в сутки."""
+async def async_setup_gc(hass: HomeAssistant):
+    """Уборка при запуске и раз в сутки. Возвращает функцию, которая останавливает расписание."""
 
     async def _daily(_now=None) -> None:
         await run_gc(hass, ORPHAN_AUTO_AGE)
 
     await _daily()
-    async_track_time_interval(hass, _daily, timedelta(hours=24))
+    return async_track_time_interval(hass, _daily, timedelta(hours=24))
 
 
 class StatsView(HomeAssistantView):
@@ -125,6 +126,7 @@ class StatsView(HomeAssistantView):
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
 
+    @require_loaded
     async def get(self, request: web.Request) -> web.Response:
         st = self._hass.data[DOMAIN]
         res = await self._hass.async_add_executor_job(
@@ -145,6 +147,7 @@ class CleanupView(HomeAssistantView):
         self._hass = hass
         self._last = float("-inf")   # первый запрос проходит всегда, даже если с запуска прошло меньше минуты
 
+    @require_loaded
     async def post(self, request: web.Request) -> web.Response:
         if time.monotonic() - self._last < ACTION_COOLDOWN_S:   # не чаще раза в минуту
             return self.json_message("Слишком часто. Подождите минуту.", 429)

@@ -10,6 +10,7 @@ from aiohttp import web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
+from .state import require_loaded
 from .const import MAX_PHOTO_BYTES, MAX_PHOTOS, MAX_THUMB_BYTES, PHOTO_ID_RE
 
 
@@ -52,6 +53,7 @@ class PhotoCollectionView(_PhotoBase):
     url = "/api/korobki/photo"
     name = "api:korobki:photo_new"
 
+    @require_loaded
     async def post(self, request: web.Request) -> web.Response:
         body = await request.read()
         if not body or len(body) > MAX_PHOTO_BYTES or not _is_jpeg(body):
@@ -69,6 +71,7 @@ class PhotoView(_PhotoBase):
     url = "/api/korobki/photo/{photo_id}"
     name = "api:korobki:photo"
 
+    @require_loaded
     async def get(self, request: web.Request, photo_id: str) -> web.Response:
         if not PHOTO_ID_RE.match(photo_id):
             return self.json_message("Неверный id", 400)
@@ -78,6 +81,7 @@ class PhotoView(_PhotoBase):
             return self.json_message("Не найдено", 404)
         return _photo_response(request, body)
 
+    @require_loaded
     async def put(self, request: web.Request, photo_id: str) -> web.Response:
         """Загрузка фото с заранее известным id (приложение делало его без связи)."""
         if not PHOTO_ID_RE.match(photo_id):
@@ -94,6 +98,7 @@ class PhotoView(_PhotoBase):
             return self.json_message("Лимит фото на сервере исчерпан", 507)
         return self.json({"ok": True})
 
+    @require_loaded
     async def delete(self, request: web.Request, photo_id: str) -> web.Response:
         if not PHOTO_ID_RE.match(photo_id):
             return self.json_message("Неверный id", 400)
@@ -112,6 +117,7 @@ class PhotoThumbView(_PhotoBase):
     url = "/api/korobki/photo/{photo_id}/thumb"
     name = "api:korobki:photo_thumb"
 
+    @require_loaded
     async def get(self, request: web.Request, photo_id: str) -> web.Response:
         if not PHOTO_ID_RE.match(photo_id):
             return self.json_message("Неверный id", 400)
@@ -124,6 +130,7 @@ class PhotoThumbView(_PhotoBase):
             return _photo_response(request, body)
         return self.json_message("Не найдено", 404)
 
+    @require_loaded
     async def put(self, request: web.Request, photo_id: str) -> web.Response:
         if not PHOTO_ID_RE.match(photo_id):
             return self.json_message("Неверный id", 400)

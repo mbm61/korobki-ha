@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.helpers import config_validation as cv, intent
 
 from .const import DOMAIN, INTENT_FIND
+from .state import is_loaded
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,7 +73,10 @@ class FindIntent(intent.IntentHandler):
     async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
         slots = self.async_validate_slots(intent_obj.slots)
         thing = slots["thing"]["value"]
-        res = find_items(intent_obj.hass.data[DOMAIN]["data"]["recs"], thing)
+        if not is_loaded(intent_obj.hass):
+            res = {"answer": "Коробки сейчас выключены"}
+        else:
+            res = find_items(intent_obj.hass.data[DOMAIN]["data"]["recs"], thing)
         response = intent_obj.create_response()
         response.async_set_speech(res["answer"])
         return response
@@ -114,10 +118,13 @@ def write_sentences(folder: Path) -> None:
             target.write_text(text, encoding="utf-8")
 
 
-async def async_setup_voice(hass: HomeAssistant) -> None:
-    """Регистрирует сервис и фразу. Голос необязателен: ошибка здесь не должна ломать панель."""
+async def async_setup_voice(hass: HomeAssistant):
+    """Регистрирует сервис и фразу. Голос необязателен: ошибка здесь не должна ломать панель.
+    Возвращает функцию, которая снимает сервис (фразу Home Assistant снять не даёт: её ответ без данных просто пустой)."""
 
     async def _find_service(call: ServiceCall) -> dict:
+        if not is_loaded(hass):
+            return {"answer": "Коробки выключены", "count": 0, "results": []}
         return find_items(hass.data[DOMAIN]["data"]["recs"], call.data["query"])
 
     hass.services.async_register(
@@ -136,3 +143,8 @@ async def async_setup_voice(hass: HomeAssistant) -> None:
             _LOGGER.warning("Коробки: фразы записаны, но conversation не перечитан; нужен перезапуск HA")
     except Exception:  # noqa: BLE001
         _LOGGER.exception("Коробки: не удалось подключить голосовой поиск")
+
+    def _remove_service() -> None:
+        hass.services.async_remove(DOMAIN, "find")
+
+    return _remove_service

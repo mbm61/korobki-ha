@@ -11,11 +11,11 @@ const server=http.createServer((req,res)=>{ const u=req.url.split('?')[0];
  if(u==='/api/korobki/backup'){res.setHeader('content-type','application/json');res.end('{}');return;}
  if(u==='/api/korobki/sync'){ let body=''; req.on('data',c=>body+=c); req.on('end',()=>{
    res.setHeader('content-type','application/json');
-   res.end(JSON.stringify({rev:100,head:100,more:false,rest:0,version:'0.10.6',records:recs.map(r=>({...r,r:100})),conflicts:[],nconf:0,fixes:0}));
+   res.end(JSON.stringify({rev:100,head:100,more:false,rest:0,version:'0.11.0',records:recs.map(r=>({...r,r:100})),conflicts:[],nconf:0,fixes:0}));
  }); return; }
  if(u.startsWith('/api/')){ res.setHeader('content-type','application/json'); res.end('{}'); return; }
  if(u==='/korobki_app/index.html'){res.setHeader('content-type','text/html');res.end(fs.readFileSync(D+'app/index.html'));return;}
- if(u==='/korobki_static/korobki-panel.js'){res.setHeader('content-type','text/javascript');res.end(fs.readFileSync(D+'frontend/korobki-panel.js','utf8').replace('__KOROBKI_VERSION__','0.10.6'));return;}
+ if(u==='/korobki_static/korobki-panel.js'){res.setHeader('content-type','text/javascript');res.end(fs.readFileSync(D+'frontend/korobki-panel.js','utf8').replace('__KOROBKI_VERSION__','0.11.0'));return;}
  res.statusCode=404;res.end();});
 (async()=>{ await new Promise(r=>server.listen(0,r)); const base='http://localhost:'+server.address().port+'/korobki_app/index.html';
  const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:440,height:956},hasTouch:true,isMobile:true});

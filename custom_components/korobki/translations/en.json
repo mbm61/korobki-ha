@@ -1,0 +1,14 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Boxes",
+        "description": "Add the Boxes integration? No settings are needed: records are stored in Home Assistant, photos in the korobki_photos folder."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Boxes is already added. A second copy is not needed.",
+      "already_configured": "Boxes is already configured."
+    }
+  }
+}
