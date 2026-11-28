@@ -158,6 +158,7 @@
     ':focus-visible { outline: 2px solid var(--a, var(--accent)); outline-offset: 2px; }',
     '.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }',
     '.wrap { max-width: 560px; margin: 0 auto; padding: 0 16px env(safe-area-inset-bottom, 0px); }',
+    '.peer { position: fixed; top: 0; bottom: 0; left: -100%; width: 100%; overflow: hidden; pointer-events: none; background: var(--bg); z-index: 1; }',
     '.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-block: calc(18px + env(safe-area-inset-top, 0px)) 6px; }',
     '.toprow { display: flex; align-items: center; gap: 4px; min-height: 34px; }',
     '.top .srow { gap: 8px; }',
@@ -409,7 +410,7 @@
   ].join('\n');
 
   var HTML = '<style>' + STYLE + '</style>' +
-    '<div class="wrap">' +
+    '<div class="wrap" id="page">' +
     '<header class="top"><div class="srow">' +
     '<button class="menu" id="menu" hidden aria-label="Меню"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>' +
     '<label class="search"><span class="sr">Поиск</span>' +
@@ -424,7 +425,7 @@
     '<main id="view"></main><footer class="foot" id="foot"></footer>' +
     '<nav class="bnav" id="bnav" hidden aria-label="Навигация"><button data-home aria-label="В корень дома"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7M6 10v10h12V10"/></svg>Домой</button>' +
     '<button data-goback aria-label="Назад"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Назад</button></nav></div>' +
-    '<div class="sheet" id="sheet" hidden></div><div class="toast" id="toast" hidden></div>' +
+    '<div class="peer" id="peer" aria-hidden="true" hidden></div><div class="sheet" id="sheet" hidden></div><div class="toast" id="toast" hidden></div>' +
     '<input class="sr" id="pick" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">' +
     '<input class="sr" id="impick" type="file" accept=".json,application/json" tabindex="-1" aria-hidden="true">';
 
@@ -1955,19 +1956,9 @@
       $('catsBtn').hidden = onCats;
       $('catsBtn').classList.toggle('on', S.mode === 'cats' || S.mode === 'cat');
       $('filtBtn').classList.toggle('on', finding);
-      if (S.mode && (!searching || finding)) {
-        var cc = S.mode === 'cat' ? catById(S.catId) : null;
-        $('crumbs').innerHTML = S.mode === 'trash' ? '<span class="cur">Корзина</span>' : finding ? '<span class="cur">Фильтры</span>' : cc
-          ? '<button class="crumb" data-catsroot>Категории</button><span class="chev">' + svg('chev', 14) + '</span><span class="cur">#' + esc(cc.n) + '</span>'
-          : '<span class="cur">Категории</span>';
-      } else {
-        $('crumbs').innerHTML = T.nodes.map(function (n, i) {
-          var last = i === T.nodes.length - 1;
-          return last ? '<span class="cur">' + esc(n.n) + '</span>' : '<button class="crumb" data-crumb="' + esc(i) + '">' + esc(n.n) + '</button><span class="chev">' + svg('chev', 14) + '</span>';
-        }).join('');
-      }
+      $('crumbs').innerHTML = crumbsHtml(T);
       var crEl = $('crumbs'); crEl.scrollLeft = crEl.scrollWidth;
-      $('view').innerHTML = ((searching || finding) ? findView() : S.mode === 'cats' ? catsView() : S.mode === 'cat' ? catView() : S.mode === 'trash' ? trashView() : normalView(T));
+      $('view').innerHTML = viewHtml(T);
       renderFoot(); renderSync();
       var sh = $('sheet'), html = sheetHtml();
       var op = sh.querySelector('.panel'), ost = op ? op.scrollTop : 0;
@@ -1999,6 +1990,25 @@
     });
     function toTop() { host.scrollTop = 0; try { window.scrollTo(0, 0); } catch (e) {} }
     function clearSearch() { S.q = ''; $('q').value = ''; }
+    /* Крошки текущего состояния (S). Вынесено из render, чтобы собирать соседнюю страницу для свайпа */
+    function crumbsHtml(T) {
+      var searching = S.q.trim() !== '', finding = S.mode === 'find';
+      if (S.mode && (!searching || finding)) {
+        var cc = S.mode === 'cat' ? catById(S.catId) : null;
+        return S.mode === 'trash' ? '<span class="cur">Корзина</span>' : finding ? '<span class="cur">Фильтры</span>' : cc
+          ? '<button class="crumb" data-catsroot>Категории</button><span class="chev">' + svg('chev', 14) + '</span><span class="cur">#' + esc(cc.n) + '</span>'
+          : '<span class="cur">Категории</span>';
+      }
+      return T.nodes.map(function (n, i) {
+        var last = i === T.nodes.length - 1;
+        return last ? '<span class="cur">' + esc(n.n) + '</span>' : '<button class="crumb" data-crumb="' + esc(i) + '">' + esc(n.n) + '</button><span class="chev">' + svg('chev', 14) + '</span>';
+      }).join('');
+    }
+    /* Основной вид текущего состояния (S): поиск, фильтры, категории, корзина или обычная страница */
+    function viewHtml(T) {
+      var searching = S.q.trim() !== '', finding = S.mode === 'find';
+      return (searching || finding) ? findView() : S.mode === 'cats' ? catsView() : S.mode === 'cat' ? catView() : S.mode === 'trash' ? trashView() : normalView(T);
+    }
     function goBack() {
       if (S.sheet) { closeSheet(); return; }
       if (S.q.trim()) { clearSearch(); render(); return; }
@@ -2424,49 +2434,102 @@
       sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
     })();
 
-    /* Жест 2 (приложение): свайп слева направо на карточках фильтров и категорий = «Назад» (страница едет за пальцем).
-       На экранах места и коробки этот же жест листает к предыдущему месту или коробке (жест 3) */
-    if (env.kind === 'pwa') (function () {
-      var wrap = sr.querySelector('.wrap'), st = null, locked = false, dx = 0, tm = 0;
-      function can() { return !S.sheet && !!(S.mode || S.q.trim()); }
+    /* Переход свайпом с соседней страницей (как в приложении «Климат»). Страница-цель стоит у края экрана
+       (#peer) и едет вместе с текущей (#page) под пальцем. Текущая размывается по мере ухода, цель — по мере прихода.
+       Отпустили дальше четверти экрана или быстрым движением — переход довершается и состояние меняется;
+       иначе обе страницы возвращаются на место. Во время анимации новые жесты не принимаются */
+    var SL_BLUR = 8, SL_EASE = 'transform .3s cubic-bezier(.22,.8,.3,1), filter .3s ease', slideBusy = false;
+    function snapS() { var o = {}; for (var k in S) if (Object.prototype.hasOwnProperty.call(S, k)) o[k] = S[k]; return o; }
+    function restoreS(o) { for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) S[k] = o[k]; }
+    /* HTML страницы, какой она будет после перехода. Состояние меняется только на время сборки и возвращается обратно */
+    function pageAfter(mut) {
+      var saved = snapS(), html = '';
+      try {
+        mut();
+        var searching = S.q.trim() !== '', T = trail();
+        var top = sr.querySelector('.top').cloneNode(true);
+        top.querySelectorAll('[id]').forEach(function (e) { e.removeAttribute('id'); });
+        var crumbs = top.querySelector('.crumbs'); if (crumbs) crumbs.innerHTML = crumbsHtml(T);
+        var back = top.querySelector('.toprow .menu'); if (back) back.hidden = !(S.path.length || S.mode || searching);
+        html = '<div class="wrap">' + top.outerHTML + '<main>' + viewHtml(T) + '</main></div>';
+      } finally { restoreS(saved); }
+      return html;
+    }
+    /* То же, что goBack(), но без перерисовки: только изменение состояния */
+    function backMut() {
+      if (S.q.trim()) { S.q = ''; return; }
+      S.adding = false; S.edit = false; S.conf = null;
+      if (S.mode === 'cat') { S.mode = 'cats'; return; }
+      if (S.mode === 'cats' || S.mode === 'trash' || S.mode === 'find') { S.mode = null; return; }
+      if (S.path.length) S.path = S.path.slice(0, -1);
+    }
+    function slideStart(dir, html) {   // dir: +1 — цель слева (назад), -1 — цель справа (следующее)
+      var peer = sr.querySelector('#peer');
+      slideBusy = true;
+      peer.innerHTML = html;
+      peer.style.transition = 'none'; peer.style.transform = ''; peer.style.filter = '';
+      peer.style.left = dir > 0 ? '-100%' : '100%';
+      peer.hidden = false;
+      sr.querySelector('#page').style.transition = 'none';
+    }
+    function slideSet(dx, w, animated) {   // dx — смещение текущей страницы; цель едет с ним же
+      var page = sr.querySelector('#page'), peer = sr.querySelector('#peer');
+      var p = Math.min(1, Math.abs(dx) / w), t = 'translate3d(' + dx + 'px,0,0)';
+      page.style.transition = animated ? SL_EASE : 'none'; peer.style.transition = animated ? SL_EASE : 'none';
+      page.style.transform = t; peer.style.transform = t;
+      page.style.filter = 'blur(' + (p * SL_BLUR).toFixed(2) + 'px)';
+      peer.style.filter = 'blur(' + ((1 - p) * SL_BLUR).toFixed(2) + 'px)';
+    }
+    function slideEnd(dir, commit, w, done) {
+      slideSet(commit ? dir * w : 0, w, true);
+      setTimeout(function () {
+        if (commit) done();   // состояние меняется и страница перерисовывается; цель уже стоит на месте
+        var page = sr.querySelector('#page'), peer = sr.querySelector('#peer');
+        page.style.transition = 'none'; page.style.transform = ''; page.style.filter = '';
+        peer.hidden = true; peer.innerHTML = ''; peer.style.transition = 'none'; peer.style.transform = ''; peer.style.filter = '';
+        slideBusy = false;
+        if (commit) toTop();
+      }, 310);
+    }
+
+    /* Жест 2: свайп слева направо на фильтрах и категориях = «Назад». Страница назад едет слева */
+    (function () {
+      var st = null, locked = false, dx = 0, tm = 0, w = 0, dir = 1;
+      function can() { return !slideBusy && !S.sheet && !!(S.mode || S.q.trim()); }
       host.addEventListener('touchstart', function (e) {
         st = null; locked = false; dx = 0;
         if (e.touches.length !== 1 || !can()) return;
         if (e.target && e.target.closest && e.target.closest('input, textarea, select, [data-nav]')) return;
-        st = { x: e.touches[0].clientX, y: e.touches[0].clientY }; tm = Date.now(); wrap.style.transition = 'none';
+        st = { x: e.touches[0].clientX, y: e.touches[0].clientY }; tm = Date.now();
       }, { passive: true });
       host.addEventListener('touchmove', function (e) {
         if (!st) return;
         var mx = e.touches[0].clientX - st.x, my = e.touches[0].clientY - st.y;
         if (!locked) {
           if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
-          if (mx > 0 && Math.abs(mx) > Math.abs(my)) locked = true; else { st = null; wrap.style.transition = ''; return; }
+          if (!(mx > 0 && Math.abs(mx) > Math.abs(my))) { st = null; return; }
+          w = window.innerWidth; locked = true;
+          slideStart(dir, pageAfter(backMut));
         }
         dx = Math.max(0, mx);
-        wrap.style.transform = 'translateX(' + dx + 'px)'; wrap.style.boxShadow = '-8px 0 24px rgba(0,0,0,.18)';
+        slideSet(dx, w, false);
         if (e.cancelable) e.preventDefault();
       }, { passive: false });
       function end() {
         if (!st) return;
-        var d = dx, fast = d / Math.max(1, Date.now() - tm) > 0.5, w = window.innerWidth; st = null;
-        wrap.style.transition = 'transform .18s ease';
-        if (locked && (d > w * 0.25 || (fast && d > 40))) {
-          wrap.style.transform = 'translateX(' + w + 'px)';
-          setTimeout(function () {
-            goBack(); wrap.style.transition = 'none'; wrap.style.transform = 'translateX(-30px)'; wrap.style.opacity = '.6'; wrap.style.boxShadow = '';
-            requestAnimationFrame(function () { requestAnimationFrame(function () { wrap.style.transition = 'transform .18s ease, opacity .18s ease'; wrap.style.transform = ''; wrap.style.opacity = ''; }); });
-          }, 170);
-        } else { wrap.style.transform = ''; wrap.style.boxShadow = ''; }
-        locked = false; dx = 0;
+        var was = locked, d = dx, fast = d / Math.max(1, Date.now() - tm) > 0.5;
+        st = null; locked = false; dx = 0;
+        if (!was) return;
+        slideEnd(dir, d > w * 0.25 || (fast && d > 40), w, goBack);
       }
       host.addEventListener('touchend', end); host.addEventListener('touchcancel', end);
     })();
 
-    /* Жест 3: на экране места или коробки свайп листает соседние. Справа налево (палец влево) = следующее,
-       слева направо = предыдущее; по кругу. На главной не работает, на фильтрах и категориях тоже (там свой «назад») */
+    /* Жест 3: на экране места или коробки свайп листает соседние. Палец влево = следующее, вправо = предыдущее; по кругу.
+       На главной не работает, на фильтрах и категориях тоже (там свой «назад») */
     (function () {
-      var wrap = sr.querySelector('.wrap'), st = null, locked = false, nextPath = null, dir = 0, dx = 0, tm = 0;
-      function target(d) {
+      var st = null, locked = false, target = null, dir = 0, dx = 0, w = 0, tm = 0;
+      function siblingPath(d) {
         if (S.sheet || S.mode || S.q.trim() || S.adding || !S.path.length) return null;
         var T = trail(), cur = T.cur, parent = T.nodes[T.nodes.length - 2];
         if (!parent) return null;
@@ -2477,43 +2540,33 @@
       }
       host.addEventListener('touchstart', function (e) {
         st = null; locked = false; dx = 0;
-        if (e.touches.length !== 1) return;
+        if (e.touches.length !== 1 || slideBusy) return;
         if (e.target && e.target.closest && e.target.closest('input, textarea, select, [data-nav], #crumbs, #sheet')) return;
         st = { x: e.touches[0].clientX, y: e.touches[0].clientY }; tm = Date.now();
       }, { passive: true });
-      /* Карточка едет за пальцем */
       host.addEventListener('touchmove', function (e) {
         if (!st || e.touches.length !== 1) return;
         var mx = e.touches[0].clientX - st.x, my = e.touches[0].clientY - st.y;
         if (!locked) {
           if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
-          if (Math.abs(mx) > Math.abs(my)) {
-            dir = mx < 0 ? 1 : -1;
-            nextPath = target(dir);
-            if (!nextPath) { st = null; return; }
-            locked = true; wrap.style.transition = 'none';
-          } else { st = null; return; }
+          if (Math.abs(mx) <= Math.abs(my)) { st = null; return; }
+          dir = mx < 0 ? -1 : 1;          // направление движения страницы: влево — следующее, вправо — предыдущее
+          target = siblingPath(-dir);
+          if (!target) { st = null; return; }
+          w = window.innerWidth; locked = true;
+          var path = target;
+          slideStart(dir, pageAfter(function () { S.path = path; S.conf = null; }));
         }
-        dx = mx;
-        wrap.style.transform = 'translateX(' + dx + 'px)';
+        dx = dir < 0 ? Math.min(0, mx) : Math.max(0, mx);
+        slideSet(dx, w, false);
         if (e.cancelable) e.preventDefault();
       }, { passive: false });
       function end() {
         if (!st) return;
-        var was = locked, path = nextPath, sgn = dir, d = Math.abs(dx), fast = d / Math.max(1, Date.now() - tm) > 0.5, w = window.innerWidth;
-        st = null; locked = false; dx = 0; nextPath = null;
+        var was = locked, path = target, d = Math.abs(dx), fast = d / Math.max(1, Date.now() - tm) > 0.5, sgn = dir;
+        st = null; locked = false; dx = 0; target = null;
         if (!was) return;
-        if (d > w * 0.25 || (fast && d > 40)) {
-          wrap.style.transition = 'transform .18s ease';
-          wrap.style.transform = 'translateX(' + (-sgn * w) + 'px)';
-          setTimeout(function () {
-            S.path = path; S.conf = null; render(); toTop();
-            wrap.style.transition = 'none'; wrap.style.transform = 'translateX(' + (sgn * 40) + 'px)'; wrap.style.opacity = '.6';
-            requestAnimationFrame(function () { requestAnimationFrame(function () { wrap.style.transition = 'transform .18s ease, opacity .18s ease'; wrap.style.transform = ''; wrap.style.opacity = ''; }); });
-          }, 170);
-        } else {
-          wrap.style.transition = 'transform .18s ease'; wrap.style.transform = '';
-        }
+        slideEnd(sgn, d > w * 0.25 || (fast && d > 40), w, function () { S.path = path; S.conf = null; render(); });
       }
       host.addEventListener('touchend', end); host.addEventListener('touchcancel', end);
     })();

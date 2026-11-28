@@ -63,6 +63,7 @@ BROWSER = {
     "t21": [r"useq на диске до каждого запроса: true", r"правка отправлена повторно: true", r"ревизией сервера: true",
             r"правка не потеряна: сервер q = 2 \| UI = 2", r"лишних отправок нет: true"],
     "t24": [r"rollback resync: true"],
+    "t26": [r"next mid-drag: peer shown true \| both blurred true \| same offset true \| changed true \| peer hidden after true", r"short back keeps: true", r"back mid-drag: peer shown true \| both blurred true \| filters were on true \| back done true", r"errors \[\]"],
     "t25": [r"trash kids ok: true", r"cards: 4001", r"fast: true", r"errors \[\]"],
     "t23": [r"qty sanitized: true", r"unknown type ignored: true", r"x executed: undefined"],
     "t22": [r"sw active: active", r"cache versioned: true", r"network fresh panel:\s+true", r"offline shell loads: true"],

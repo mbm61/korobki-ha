@@ -8,6 +8,7 @@
     ':focus-visible { outline: 2px solid var(--a, var(--accent)); outline-offset: 2px; }',
     '.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }',
     '.wrap { max-width: 560px; margin: 0 auto; padding: 0 16px env(safe-area-inset-bottom, 0px); }',
+    '.peer { position: fixed; top: 0; bottom: 0; left: -100%; width: 100%; overflow: hidden; pointer-events: none; background: var(--bg); z-index: 1; }',
     '.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-block: calc(18px + env(safe-area-inset-top, 0px)) 6px; }',
     '.toprow { display: flex; align-items: center; gap: 4px; min-height: 34px; }',
     '.top .srow { gap: 8px; }',

@@ -51,19 +51,9 @@
       $('catsBtn').hidden = onCats;
       $('catsBtn').classList.toggle('on', S.mode === 'cats' || S.mode === 'cat');
       $('filtBtn').classList.toggle('on', finding);
-      if (S.mode && (!searching || finding)) {
-        var cc = S.mode === 'cat' ? catById(S.catId) : null;
-        $('crumbs').innerHTML = S.mode === 'trash' ? '<span class="cur">Корзина</span>' : finding ? '<span class="cur">Фильтры</span>' : cc
-          ? '<button class="crumb" data-catsroot>Категории</button><span class="chev">' + svg('chev', 14) + '</span><span class="cur">#' + esc(cc.n) + '</span>'
-          : '<span class="cur">Категории</span>';
-      } else {
-        $('crumbs').innerHTML = T.nodes.map(function (n, i) {
-          var last = i === T.nodes.length - 1;
-          return last ? '<span class="cur">' + esc(n.n) + '</span>' : '<button class="crumb" data-crumb="' + esc(i) + '">' + esc(n.n) + '</button><span class="chev">' + svg('chev', 14) + '</span>';
-        }).join('');
-      }
+      $('crumbs').innerHTML = crumbsHtml(T);
       var crEl = $('crumbs'); crEl.scrollLeft = crEl.scrollWidth;
-      $('view').innerHTML = ((searching || finding) ? findView() : S.mode === 'cats' ? catsView() : S.mode === 'cat' ? catView() : S.mode === 'trash' ? trashView() : normalView(T));
+      $('view').innerHTML = viewHtml(T);
       renderFoot(); renderSync();
       var sh = $('sheet'), html = sheetHtml();
       var op = sh.querySelector('.panel'), ost = op ? op.scrollTop : 0;
@@ -95,6 +85,25 @@
     });
     function toTop() { host.scrollTop = 0; try { window.scrollTo(0, 0); } catch (e) {} }
     function clearSearch() { S.q = ''; $('q').value = ''; }
+    /* Крошки текущего состояния (S). Вынесено из render, чтобы собирать соседнюю страницу для свайпа */
+    function crumbsHtml(T) {
+      var searching = S.q.trim() !== '', finding = S.mode === 'find';
+      if (S.mode && (!searching || finding)) {
+        var cc = S.mode === 'cat' ? catById(S.catId) : null;
+        return S.mode === 'trash' ? '<span class="cur">Корзина</span>' : finding ? '<span class="cur">Фильтры</span>' : cc
+          ? '<button class="crumb" data-catsroot>Категории</button><span class="chev">' + svg('chev', 14) + '</span><span class="cur">#' + esc(cc.n) + '</span>'
+          : '<span class="cur">Категории</span>';
+      }
+      return T.nodes.map(function (n, i) {
+        var last = i === T.nodes.length - 1;
+        return last ? '<span class="cur">' + esc(n.n) + '</span>' : '<button class="crumb" data-crumb="' + esc(i) + '">' + esc(n.n) + '</button><span class="chev">' + svg('chev', 14) + '</span>';
+      }).join('');
+    }
+    /* Основной вид текущего состояния (S): поиск, фильтры, категории, корзина или обычная страница */
+    function viewHtml(T) {
+      var searching = S.q.trim() !== '', finding = S.mode === 'find';
+      return (searching || finding) ? findView() : S.mode === 'cats' ? catsView() : S.mode === 'cat' ? catView() : S.mode === 'trash' ? trashView() : normalView(T);
+    }
     function goBack() {
       if (S.sheet) { closeSheet(); return; }
       if (S.q.trim()) { clearSearch(); render(); return; }
